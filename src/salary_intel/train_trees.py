@@ -30,7 +30,7 @@ import numpy as np
 import pandas as pd
 from sklearn.linear_model import LinearRegression
 
-from salary_intel.evaluate import elastic_net_reference, make_splits, metrics
+from salary_intel.evaluate import DROP, elastic_net_reference, enet_settings, make_splits, metrics
 from salary_intel.salary_pipeline import load_csv, phase3
 from salary_intel.train_final import CSV
 from salary_intel.tree_features import TreePreprocessor
@@ -141,7 +141,7 @@ def load_run(run):
     """Splits plus tree features (fit on training rows) for one run."""
     X, y = phase3(load_csv(CSV))
     X_tr, X_va, X_te, y_tr, y_va, y_te = make_splits(X, y, run)
-    pre = TreePreprocessor()
+    pre = TreePreprocessor(drop=DROP)
     F_tr = pre.fit_transform(X_tr.copy())
     F_va, F_te = pre.transform(X_va.copy()), pre.transform(X_te.copy())
     return dict(X=(X_tr, X_va, X_te), F=(F_tr, F_va, F_te), y=(y_tr, y_va, y_te), pre=pre)
@@ -226,7 +226,11 @@ def test(run):
     (X_tr, X_va, X_te), (F_tr, F_va, F_te), (y_tr, y_va, y_te) = d["X"], d["F"], d["y"]
     trend = YearTrend().fit(F_tr["survey_year"], y_tr)
 
-    preds = {"elastic_net": elastic_net_reference(X_tr, X_va, X_te, y_tr, run)}
+    # The elastic net gets the same inputs (DROP) and its own validation-chosen settings
+    # (evaluate --search -> results/enet_params_{run}.json).
+    enet = enet_settings(run)
+    print("elastic net settings:", enet)
+    preds = {"elastic_net": elastic_net_reference(X_tr, X_va, X_te, y_tr, run, enet, DROP)}
     for name, fz in frozen.items():
         b = BACKENDS[name]
         G_tr, G_va, G_te = b.prepare(F_tr), b.prepare(F_va), b.prepare(F_te)

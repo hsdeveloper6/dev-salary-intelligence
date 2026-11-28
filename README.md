@@ -17,6 +17,69 @@ Every model uses the same rows, the same metrics, and settings chosen on
 validation only, then frozen before the test set was scored once
 (`src/salary_intel/evaluate.py`, `train_trees.py`).
 
+**Test results, Run A (2026), corrected data:**
+
+| Model | RMSE (log) | R² | Median $ error | Mean error (log) |
+|---|---|---|---|---|
+| Elastic net | 0.699 | 0.54 | $21.3k | +0.08 |
+| LightGBM, plain | **0.670** | **0.57** | **$19.3k** | +0.02 |
+| LightGBM, detrended | 0.685 | 0.56 | $20.6k | +0.12 |
+| CatBoost, plain | 0.683 | 0.56 | $19.7k | +0.02 |
+| CatBoost, detrended | 0.696 | 0.54 | $21.3k | +0.13 |
+
+**Test results, Run B, corrected data:**
+
+| Model | RMSE (log) | R² | Median $ error | Mean error (log) |
+|---|---|---|---|---|
+| Elastic net | 0.658 | 0.61 | $14.2k | −0.01 |
+| LightGBM, plain | 0.624 | 0.65 | $13.3k | −0.00 |
+| LightGBM, detrended | **0.623** | 0.65 | $13.3k | −0.00 |
+| CatBoost, plain | 0.629 | 0.64 | $13.4k | −0.01 |
+| CatBoost, detrended | 0.629 | 0.64 | $13.4k | −0.01 |
+
+"Corrected data" means the 2025-2026 fixes described in [Data fixes](#data-fixes-for-2025-2026):
+the OS question is dropped for every model, and new 2025-2026 answer wordings are mapped to
+older equivalents. Every model was re-tuned on validation after the fixes, and each test set
+was scored once.
+
+- **Models:**
+  - The elastic net is rescaled per Zou & Hastie 2005. Its settings come from the notebooks'
+    search (50,000-row training sample, alpha from 1 down to 1e-6, 7 l1 ratios, lowest
+    validation RMSE wins), then a refit on all training rows: alpha ≈ 0.00072 for both runs,
+    l1_ratio 0.99 (Run A) and 0.9 (Run B). On the original data the same search code picks
+    the notebooks' frozen settings exactly (`python -m salary_intel.evaluate --search`).
+  - LightGBM was tuned with 60 random-search trials per variant (learning rate 0.05),
+    with early stopping on validation.
+  - CatBoost is 10-20x slower per fit here, so it got 14 trials per variant (learning
+    rate 0.15): 8, then 6 more. On the original data a second round improved validation
+    RMSE by at most 0.0002, so the gap to LightGBM isn't from too little tuning.
+  - The *detrended* variant fits a straight line of log salary vs year on the training
+    rows, and the trees learn what the line misses. Trees can't extrapolate a year they
+    haven't seen, and the line carries wage growth into 2026.
+- **What the fixes changed (Run A):** before them, every model guessed 2026 too low or
+  needed the year line to make up for it (elastic net mean error −0.35, about 30% too low).
+  The old 2026 rows looked different from training only because of how the survey asked
+  things: every 2026 row was "MainBranch: Not asked", "OS: Not asked" (otherwise seen only
+  in 2017), and 15% of 2026 respondents ticked only job titles that were new that year, so
+  they looked as if they had ticked none. With those fixed, the elastic net's 2026 RMSE
+  drops from 0.782 to 0.699, and its mean error goes to +0.08. The fixes were made
+  together, so this doesn't split the gain between them.
+- **Plain now beats detrended on Run A.** The detrended variants guess about 12-13% too
+  high on 2026, the plain ones about 2%. Validation agrees this time: plain is ahead on
+  2025 for both models (LightGBM 0.6552 vs 0.6556, CatBoost 0.6646 vs 0.6658). On the
+  original data, detrended won on 2026 partly because its year line offset the
+  survey-format markers above.
+- **Run B got slightly worse for every model (+0.003-0.004 RMSE).** Run B has no future
+  year, so this is real information OS carried. It's the price of dropping a column that
+  2026 didn't ask.
+- **LightGBM beats CatBoost** on both runs, on validation and test.
+- **Grid edges:** LightGBM's chosen `feature_fraction` (0.5) is the smallest value searched
+  in every variant, and two detrended picks use the largest `lambda_l2` (100). The grid is
+  kept the same as on the original data, so the two tables compare like for like.
+
+<details>
+<summary>Original data (before the 2025-2026 fixes, OS kept)</summary>
+
 **Test results, Run A (2026):**
 
 | Model | RMSE (log) | R² | Median $ error | Mean error (log) |
@@ -37,38 +100,18 @@ validation only, then frozen before the test set was scored once
 | CatBoost, plain | 0.626 | 0.65 | $13.4k | −0.01 |
 | CatBoost, detrended | 0.626 | 0.65 | $13.4k | −0.00 |
 
-- **Models:**
-  - The elastic net is rescaled per Zou & Hastie 2005: alpha ≈ 0.00139, l1_ratio 0.95
-    for Run A; alpha ≈ 0.00072, l1_ratio 0.99 for Run B.
-  - LightGBM was tuned with 60 random-search trials per variant (learning rate 0.05),
-    with early stopping on validation.
-  - CatBoost is 10-20x slower per fit here, so it got 14 trials per variant (learning
-    rate 0.15): 8, then 6 more on a widened grid. The second round improved validation
-    RMSE by at most 0.0002, so the gap to LightGBM isn't from too little tuning.
-  - The *detrended* variant fits a straight line of log salary vs year on the training
-    rows, and the trees learn what the line misses. Trees can't extrapolate a year they
-    haven't seen, and the line carries wage growth into 2026.
-- **Mean error** is the average of predicted minus actual log salary. Negative means the
-  model guesses too low on average. On the 2026 test, the elastic net is about 30% too
-  low, plain LightGBM about 12% too low, and the detrended version about 6% too high.
-  CatBoost shows the same pattern (plain about 17% too low, detrended about 8% too high).
-  In Run B the plain and detrended variants are identical, because there's no future
-  year to extrapolate to.
-- **Validation doesn't pick the detrended variant.** On 2025 the LightGBM variants tie
-  (0.6507 vs 0.6508), and plain CatBoost is ahead (0.6589 vs 0.6622). On 2026 detrended
-  wins for both models. A likely reason: 2025 is only one year past training, so
-  missing wage growth costs little there, and more the further out you predict. The
-  detrended rows' edge comes from 2026 only, so it shouldn't be read as tuned on test.
-- **LightGBM beats CatBoost** on both runs, on validation and test.
-- **Grid edges:** LightGBM's chosen `min_child_samples` (800) is the largest value
-  searched for Run A; extending the grid once moved validation RMSE by only about 0.001.
-  CatBoost's Run A detrended pick uses depth 10, the deepest searched; depth 12 would
-  make each tree about 4x slower.
+Elastic net: alpha ≈ 0.00139, l1_ratio 0.95 (Run A); alpha ≈ 0.00072, l1_ratio 0.99 (Run B).
+On 2025 validation the LightGBM variants tied (0.6507 vs 0.6508) and plain CatBoost was
+ahead (0.6589 vs 0.6622); detrended won only on 2026. Results and models are kept in
+`results/original_data/` (not in git).
+
+</details>
 
 ## What drives the predictions (SHAP)
 
-`python -m salary_intel.explain` explains the best model (LightGBM, detrended, Run A) on the
-12,157 people in the 2026 test set. SHAP splits every prediction into one contribution per
+`python -m salary_intel.explain` explains LightGBM, detrended, Run A, on the 12,157 people in
+the 2026 test set. It's the variant that keeps the year trend as a separate line, which makes
+that part easy to read; the plain variant is now slightly better on test (see above). SHAP splits every prediction into one contribution per
 input, and the contributions add up exactly to the prediction:
 
     predicted log salary = year line + base value + sum of the contributions
@@ -78,11 +121,11 @@ halves it.
 
 ![Mean |SHAP| per input](docs/figures/importance_grouped.png)
 
-- **Country dominates:** its average contribution is 0.48 log units, about ×1.6 either way.
-  Next come years of professional coding (0.18) and company size (0.08).
+- **Country dominates:** its average contribution is 0.46 log units, about ×1.6 either way.
+  Next come years of professional coding (0.17) and company size (0.09).
 - **Country effects on the 2026 test set, compared with the average person:**
-  - the US and Switzerland about ×2.0, Australia ×1.5, the UK and Canada ×1.4, Germany ×1.2;
-  - India ×0.35, Ukraine ×0.40, Brazil ×0.46.
+  - the US ×2.0, Switzerland ×1.9, Australia ×1.5, the UK and Canada ×1.4, Germany ×1.2;
+  - India ×0.35, Ukraine ×0.43, Brazil ×0.46.
 
   ![Country effects](docs/figures/effect_Country.png)
 - **Experience pays off quickly, then flattens.** Going from 0 to about 10 years of professional
@@ -98,16 +141,18 @@ halves it.
 - **Single columns:** the beeswarm shows the top 20 columns before grouping. Each dot is one
   person: [docs/figures/beeswarm_columns.png](docs/figures/beeswarm_columns.png).
 - **Stability:**
-  - The ranking of the 18 inputs is similar on a 10,000-row training sample (Spearman 0.85).
+  - The ranking of the 17 inputs is similar on a 10,000-row training sample (Spearman 0.75).
   - CatBoost relies on almost the same inputs (Spearman 0.94). It has the same top 2, and then
     survey year and company size, nearly tied.
-- **A leak found by SHAP:** the 4th most important single column is `OpSys_Not asked`. The
-  operating-system question was left out only in 2017 and 2026. So the model learned "not asked"
-  from 2017 respondents, and it lowers every 2026 prediction by about 8% (−0.08). Like the
-  `YearsCodePro_imputed` flag that was dropped earlier, it's a marker of survey era, not of
-  salary. The trees' own `survey_year` adds another −0.07 on 2026, because trees treat 2026 like
-  2024. These two partly offset the year line, so the step 2 test numbers include them. Fixing
-  the OS column means retraining, and is left for later.
+- **A leak found by SHAP, now fixed:** on the original data the 4th most important single
+  column was `OpSys_Not asked`. The operating-system question was left out only in 2017 and 2026,
+  so the model learned "not asked" from 2017 respondents and lowered every 2026 prediction by
+  about 8%. Like the `YearsCodePro_imputed` flag dropped earlier, it marked the survey era, not
+  salary. That led to an audit of every input for 2025-2026 format changes (see
+  [Data fixes](#data-fixes-for-2025-2026)). After the fixes, the only input that moves every 2026
+  prediction the same way is the trees' own `survey_year` (−0.07, because trees treat 2026 like
+  2024, and the year line makes up for it). MainBranch, which used to be "Not asked" for all of
+  2026, now averages −0.01.
 - **Caveat:** SHAP shows what the model relies on, not what causes higher pay. Related inputs
   share credit: Age, years coding and professional years move together, and so do country and
   remote work.
@@ -129,6 +174,27 @@ checks that:
   [`docs/SO_Survey_Schema_Harmonization_2011-2026.xlsx`](docs/SO_Survey_Schema_Harmonization_2011-2026.xlsx)
   maps every year's columns to one shared set of names.
   [`harmonize.py`](src/salary_intel/harmonize.py) puts that mapping into code.
+
+### Data fixes for 2025-2026
+
+The SHAP audit found inputs where 2025-2026 respondents looked different only because the
+survey changed its questions. The fixes are in `notebooks/MASTERcleanfixMergedData_v2.ipynb`
+(the original table is kept on disk as `combined/all_years_fixed_original.csv`, not in git):
+
+- **MainBranch:** 2026 asked it as `CodeMain`, with new wordings. The schema spreadsheet maps
+  CodeMain to MainBranch, but the merge skipped the rename, so every 2026 row was "Not asked".
+  Now "I create code as a primary part of my job" maps to "I am a developer by profession", and
+  the other wordings to "not primarily a developer".
+- **OS:** not asked in 2026 at all, so there's nothing to map. The `OpSys` input is dropped for
+  every model (`DROP` in `evaluate.py`).
+- **Job type and industry:** 2025-2026 added new options. One rule: a new answer that means the
+  same as an older one maps to it (e.g. "AI/ML engineer" → "Data scientist or machine learning
+  specialist", "Broadcasting or publishing" → "Media & Advertising Services"); any other new
+  answer maps to "Other", because people in that role in earlier years had to pick "Other".
+- **Left as is:** LearnCode, a minor input.
+
+Only 2025-2026 rows changed (14,534 rows, in MainBranch, DevType and Industry); the row count
+stays 386,701. Training years are untouched, so the elastic-net pipeline still has 522 columns.
 
 ### Data flow
 
@@ -205,7 +271,7 @@ web demo.
 ```
 src/salary_intel/   Python package
   salary_pipeline.py   preprocessing (Phases 3, 5, 6) as one SalaryPreprocessor object
-  evaluate.py          shared splits, metrics and the elastic-net reference
+  evaluate.py          shared splits, metrics, DROP list, elastic-net search and reference
   tree_features.py     features for tree models (TreePreprocessor)
   train_trees.py       LightGBM / CatBoost: --tune on validation, --test with frozen settings
   explain.py           SHAP explanations of the best model -> results/shap/, docs/figures/
@@ -225,18 +291,19 @@ archive/            superseded notebooks (plus ignored old CSV outputs on disk)
 
 ```bash
 pip install -e .                               # installs salary_intel and its dependencies
-python -m salary_intel.train_final --check     # 522 columns, Run A validation RMSE 0.6783
+python -m salary_intel.train_final --check     # 522 columns, Run A validation RMSE 0.6779 (0.6783 on the original data)
 python -m salary_intel.train_final             # trains on all years -> results/final_model.joblib
 python app/app.py                              # web demo at http://127.0.0.1:5000
 
-python -m salary_intel.evaluate                # elastic-net reference, reproduces the notebooks' test RMSE
+python -m salary_intel.evaluate --search --run A   # elastic-net search on validation -> results/enet_params_A.json (~1 h)
+python -m salary_intel.evaluate --csv combined/all_years_fixed_original.csv   # reproduces phase9's test RMSE (original data)
 python -m salary_intel.train_trees --run A --tune [--append]   # LightGBM search, validation only (~15-30 min)
 python -m salary_intel.train_trees --run A --model catboost --tune --trials 8   # CatBoost search (~1 h per run)
 python -m salary_intel.train_trees --run A --test              # every frozen model -> results/model_comparison_A.csv
 python -m salary_intel.explain                 # SHAP for LightGBM detrended, Run A (~10 min; needs --test first)
 ```
 
-The web demo still uses the elastic net.
+The web demo still uses the original elastic net (frozen notebook settings, OS included).
 
 You need `combined/all_years_fixed.csv` first (see Data flow). Notebooks can be
 opened from any folder: their first cell changes to the repo root.
@@ -246,7 +313,9 @@ opened from any folder: their first cell changes to the repo root.
 - Salaries are nominal, not adjusted for inflation.
 - 2011-2014 salaries come as bands, not exact numbers.
 - The survey is not a random sample of developers.
-- About 11% of 2026 Industry answers never appear in training.
-- The operating-system question wasn't asked in 2017 or 2026, so "not asked" acts as an
-  era marker in the tree models (see the SHAP section).
+- New 2025-2026 job-type and industry answers with no older equivalent are grouped as "Other",
+  which loses detail (see Data fixes). LearnCode's wording changes were left as they are.
+- The OS input is dropped because 2026 didn't ask it; that costs about 0.003 RMSE in Run B.
+- Trees still treat 2026 like 2024 inside the model (`survey_year`); the detrended variant's
+  year line makes up for it, but overshoots on 2026 (+0.12 mean error).
 - The language count overlaps the language 0/1 columns.

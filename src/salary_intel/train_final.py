@@ -8,8 +8,11 @@ Run from the repo root (after `pip install -e .`):
 
 --check fits the shared preprocessor on 2011-2024, trains the chosen elastic
 net, and scores 2025.  If it prints about the same column count and
-validation RMSE as the notebook (Phase 7: 0.6783 rescaled), the front end is
-using the same steps as the notebook.  It never touches the 2026 test set.
+validation RMSE as expected, the front end is using the same steps as the
+notebook: 0.6779 on the corrected data (Phase 7 got 0.6783 on the original data,
+before the 2025-2026 job-type fixes).  It keeps every input, OS included, and the
+notebook's frozen settings, so it checks the pipeline, not the new model choice.
+It never touches the 2026 test set.
 """
 import argparse
 import os
@@ -30,8 +33,8 @@ RESULTS = ROOT / "results"
 # Run A's frozen enet_rescaled choice (Phase 7 -> phase9.ipynb): alpha = 0.00139, l1_ratio = 0.95.
 # 0.00139 is grid point np.logspace(0, -4, 15)[10]; use the exact value.
 A_ALPHA, A_L1 = float(np.logspace(0, -4, 15)[10]), 0.95
-VAL_RMSE_A = 0.6783    # Run A validation RMSE (2025), what --check should reproduce
-TEST_RMSE_A = 0.78228  # Run A test RMSE (2026, phase9.ipynb): honest error for a new year
+VAL_RMSE_A = 0.6779    # Run A validation RMSE (2025) on the corrected data (0.6783 original)
+TEST_RMSE_A = 0.78228  # Run A test RMSE (2026, phase9.ipynb, original data)
 
 
 def fit_enet(Xt, y):
@@ -48,7 +51,7 @@ def check_run_a(X, y):
     coef, b0, _ = rescale(m, Xt_tr, y[tr])
     rmse = float(np.sqrt(np.mean((y[va].values - (Xt_va @ coef + b0)) ** 2)))
     print(f"columns: {Xt_tr.shape[1]}  (notebook: 522)")
-    print(f"Run A validation RMSE, rescaled EN: {rmse:.4f}  (notebook: {VAL_RMSE_A})")
+    print(f"Run A validation RMSE, rescaled EN: {rmse:.4f}  (expected: {VAL_RMSE_A})")
     print(f"nonzero coefficients: {(coef != 0).sum()}")
 
 

@@ -14,12 +14,15 @@ on my resume and talk about in interviews.
   non-obvious code and point out trade-offs.
 - After any change to the pipeline, run (from the repo root)
   `python -m salary_intel.train_final --check` and confirm it still gives 522
-  columns and validation RMSE ~0.6783. (Needs `pip install -e .` once.)
+  columns and validation RMSE ~0.6779 (0.6783 on the original data in
+  `combined/all_years_fixed_original.csv`). (Needs `pip install -e .` once.)
 - Commit after each working step with a clear message.
 
 ## Data
-- The modeling dataset is `combined/all_years_fixed.csv` (386,701 rows). It is
-  on my machine only, NOT in git. Never commit data files or `results/*.joblib`.
+- The modeling dataset is `combined/all_years_fixed.csv` (386,701 rows), with the
+  2025-2026 fixes (MainBranch/CodeMain, new job-type and industry wordings; see
+  README "Data fixes"). The pre-fix table is `combined/all_years_fixed_original.csv`.
+  Both are on my machine only, NOT in git. Never commit data files or `results/*.joblib`.
   No CSVs are tracked: the three merge inputs are rebuilt from the raw files
   with `python -m salary_intel.build_premerge` (2011-2016),
   `build_harmonized` (2017-2021) and `build_cleaned_v2` (2022-2026).
@@ -40,20 +43,20 @@ on my resume and talk about in interviews.
 - Everything that learns is fit on training data only (no leakage).
 - Splits: Run A (time-based) train 2011-2024, validate 2025, test 2026.
   Run B (random 70/15/15, stratified by year, random_state=42).
-- Elastic net (alpha ~0.00139, l1_ratio 0.95, rescaled per Zou & Hastie 2005):
-  Run A test R^2 0.42, median error ~$28.6k, RMSE 0.782 (log), mean error -0.35;
-  Run B R^2 0.61, median error ~$14.1k. Reference: `python -m salary_intel.evaluate`.
-- Best so far: LightGBM (`src/salary_intel/train_trees.py`), frozen settings in
-  `results/lgbm_params_{A,B}.json`:
-  Run A test (detrended) R^2 0.56, median error ~$20.6k, RMSE 0.683, mean error +0.06
-  (plain: R^2 0.54, ~$21.0k, RMSE 0.693, mean error -0.13).
-  Run B R^2 0.65, median error ~$13.2k, RMSE 0.621 (variants identical).
-  The variants tie on 2025 validation; the web demo still uses the elastic net.
-- CatBoost (same script, `--model catboost`, `results/catboost_params_{A,B}.json`)
-  is behind LightGBM on both runs: Run A test detrended RMSE 0.698, R^2 0.54,
-  ~$20.9k (plain 0.715, mean error -0.18); Run B RMSE 0.626, ~$13.4k. It got 14
-  trials per variant at learning rate 0.15 (vs LightGBM 60 at 0.05); a second,
-  widened round moved validation by <=0.0002.
+- Every model drops the OpSys input (`DROP` in evaluate.py): OS wasn't asked in 2026.
+- Results below are on the corrected data, all models re-tuned on validation, test
+  scored once. Original-data results are in README (collapsed) and results/original_data/.
+- Elastic net (rescaled per Zou & Hastie 2005; settings from
+  `python -m salary_intel.evaluate --search`, the notebooks' 50k-sample search, which
+  reproduces the frozen original choices): alpha ~0.00072, l1_ratio 0.99 (A) / 0.9 (B).
+  Run A test RMSE 0.699, R^2 0.54, ~$21.3k, mean error +0.08 (original data: 0.782,
+  -0.35); Run B RMSE 0.658, ~$14.2k.
+- Best: LightGBM plain (`src/salary_intel/train_trees.py`, `results/lgbm_params_{A,B}.json`):
+  Run A test RMSE 0.670, R^2 0.57, ~$19.3k, mean error +0.02 (detrended 0.685, +0.12).
+  Run B RMSE 0.623-0.624, ~$13.3k (variants tie). Validation also picks plain on Run A.
+- CatBoost (`--model catboost`): Run A plain 0.683, detrended 0.696; Run B 0.629.
+  14 trials per variant at learning rate 0.15 (vs LightGBM 60 at 0.05).
+- The web demo still uses the original frozen elastic net (OS included).
 - Tree features drop the `YearsCodePro_imputed` flag: it is a pure era marker
   (1 for 2011-2016 and 2025-2026, ~0 otherwise).
 
@@ -88,7 +91,8 @@ on my resume and talk about in interviews.
    [done: src/salary_intel/explain.py on LightGBM detrended, Run A test. Country
    dominates (mean |SHAP| 0.48), then YearsCodePro (0.18), OrgSize (0.08); CatBoost
    agrees (Spearman 0.94). Found `OpSys_Not asked` = era marker (OS not asked in
-   2017 + 2026), -0.08 on every 2026 prediction; fix = retrain, not done yet.]
+   2017 + 2026). Fixed: audit of 2025-2026 format changes, data fixes, OS dropped,
+   all models re-tuned and re-scored; old results kept as "original data".]
 4. Prediction intervals: quantile regression and/or conformal prediction;
    check coverage on 2026.
 5. Drift analysis: train up to year N, test on N+1, plot error by year.
@@ -106,6 +110,6 @@ on my resume and talk about in interviews.
 
 ## Known limitations
 Nominal (not inflation-adjusted) salaries; salary bands 2011-2014; survey not a
-random sample; ~11% of 2026 Industry answers unseen in training; language count
-overlaps the language 0/1 columns; OpSys "Not asked" only in 2017 and 2026 (era
-marker for trees).
+random sample; new 2025-2026 job-type/industry answers without an older equivalent
+grouped as "Other"; LearnCode wording changes left alone; OS dropped (costs ~0.003
+RMSE on Run B); language count overlaps the language 0/1 columns.

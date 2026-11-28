@@ -42,7 +42,7 @@ from salary_intel.train_trees import CATBOOST, RESULTS, ROOT, YearTrend, load_ru
 OUT = RESULTS / "shap"
 FIGURES = ROOT / "docs" / "figures"
 RUN, TRAIN_SAMPLE, SEED = "A", 10_000, 42
-EXPECTED_TEST_RMSE = 0.68278          # README / model_comparison_A.csv, lgbm_detrended
+EXPECTED_TEST_RMSE = 0.68459          # model_comparison_A.csv, lgbm_detrended (corrected data; 0.68278 original)
 NICE = {"Country_grouped": "Country", "LanguageHaveWorkedWith": "Languages used",
         "LanguageWantToWorkWith": "Languages wanted", "LanguageHaveWorkedWith_count":
         "Number of languages", "YearsCodePro": "Years coding professionally",

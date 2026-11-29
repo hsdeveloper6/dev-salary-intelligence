@@ -206,8 +206,8 @@ calibrates. The test set is used once.
 
 - **The promise holds on a new year.** The ranges were calibrated on 2025 and cover 90.0% of 2026
   salaries. The guarantee assumes new people look like the calibration people; 2025 and 2026 are
-  close enough here. A bigger jump between years could break it, which roadmap step 5 (drift)
-  would show.
+  close enough here. Repeating this for every year from 2020 to 2026 gives 88-91% (see drift
+  below).
 - **Adaptive ranges are fair across groups; fixed ones aren't.** Both methods hit 90% overall,
   but a single width is too narrow where pay varies a lot and too wide where it doesn't:
 
@@ -230,6 +230,78 @@ calibrates. The test set is used once.
 - the quantile models aren't tuned separately;
 - the fixed-width baseline's point model picked its number of trees on the whole validation set,
   so its calibration is very slightly optimistic. CQR's own models don't have this issue.
+
+## How the models age (drift)
+
+Run A tests on one year, 2026, and one year can be lucky or unlucky. `drift.py` repeats Run A
+for every test year from 2020 to 2026:
+- train on all years up to two years before the test year;
+- use the year before for tuning, early stopping and calibrating the ranges;
+- test on the year itself.
+
+Every model is **re-tuned from scratch in every fold**, with the same searches as the main
+results, so no fold sees its test year. The 2026 fold is exactly Run A and reproduces its numbers
+(LightGBM 0.67042, CatBoost 0.68274, elastic net 0.70187, 90.0% coverage), which checks the fold
+code. 2020 is the earliest possible test year: the professional-experience fill-in for 2011-2016
+is learned from 2018+ rows.
+
+Each fold's models are also scored on every later year (the 2020 fold on 2021-2026, and so on),
+which shows how fast a model goes stale.
+
+![Error and bias on the next year](docs/figures/drift_next_year.png)
+
+**Next-year test RMSE (log salary)**, lowest per year in bold:
+
+| Test year | LightGBM plain | LightGBM detrended | CatBoost plain | CatBoost detrended | Elastic net | 90% range coverage |
+|---|---|---|---|---|---|---|
+| 2020 | 0.685 | **0.676** | 0.691 | 0.681 | 0.728 | 91.2% |
+| 2021 | **0.619** | 0.620 | 0.627 | 0.632 | 0.641 | 90.8% |
+| 2022 | 0.650 | **0.645** | 0.653 | 0.651 | 0.674 | 89.8% |
+| 2023 | **0.586** | 0.594 | 0.597 | 0.594 | 0.628 | 91.1% |
+| 2024 | **0.650** | 0.667 | 0.662 | 0.679 | 0.682 | 89.2% |
+| 2025 | **0.665** | 0.668 | 0.677 | 0.678 | 0.687 | 88.1% |
+| 2026 | **0.670** | 0.685 | 0.683 | 0.696 | 0.702 | 90.0% |
+| Average | **0.646** | 0.651 | 0.656 | 0.659 | 0.678 | 90.0% |
+
+- **The ranking from Run A holds in every year.**
+  - Every tree model beats the elastic net in all 7 years.
+  - LightGBM beats CatBoost in all 7 years. The variant that wins differs: in 2020 and 2022
+    the best LightGBM is detrended.
+  - LightGBM plain is best overall and wins 5 of 7 years.
+- **Year-to-year swings are bigger than the gaps between models.** LightGBM plain ranges from
+  0.586 (2023) to 0.685 (2020). Some years are simply harder to predict; the differences
+  between models are a few hundredths. So a single test year can't separate close models,
+  and the 7-year average is the fairer comparison.
+- **Plain vs detrended: the year line isn't a free win.** Detrended wins on test in 2020 and
+  2022 and loses in the other five years. Its year line keeps adding about 4% a year, so it
+  overshoots when the survey's pay stalls. 2024 is the clearest case: the median fell from
+  $75k to $70k, and detrended LightGBM was +0.16 too high on average. Validation picked the
+  test winner in 12 of 14 cases (LightGBM and CatBoost × 7 years). Letting validation choose
+  each year gives LightGBM an average of 0.6455, the same as always using plain (0.6463).
+  "Plain by default" is therefore a safe rule.
+- **Plain models lean low in the earlier years** (−0.04 to −0.11 for 2020-2022): trees can't
+  extrapolate pay growth. From 2023 on their bias stays within ±0.05.
+- **The 90% ranges keep their promise.** Coverage on the next year is 88-91% in every year, 90.0%
+  on average, with each year's ranges calibrated only on the year before.
+
+![How models age](docs/figures/drift_staleness.png)
+
+- **Models go stale slowly but steadily.** The left panel compares each old model with a fresh
+  model on the same year, which cancels out how hard each year is. LightGBM plain loses about
+  0.011 RMSE after one extra year, 0.03 after 2-4 extra years, and 0.05-0.07 after 5-6. The
+  elastic net goes stale faster. The 6- and 7-year points rest on only 2 folds and 1 fold, so
+  they're noisy.
+- **Old ranges slowly lose coverage.** Coverage falls from 90% (next year) to 89% (3-4 years
+  ahead) and 87% (7 years ahead). Retraining and recalibrating every year keeps it at 90%.
+
+**Caveats:**
+- Year-to-year differences also reflect survey changes: who answered, which questions were
+  asked, and fill-ins like the 2025-2026 professional experience. They aren't pure salary drift.
+- Salaries are nominal (not inflation-adjusted).
+- CatBoost gets 14 tuning trials per variant (LightGBM gets 60), as in the main results.
+- The earliest folds train on fewer years (the 2020 fold: 2011-2018, 119k rows). Folds before
+  2022 have no WorkExp-based fill-in for professional experience, so their 2025-2026 rows use
+  the backup fill-in (YearsCode only).
 
 ## Data
 
@@ -344,6 +416,7 @@ src/salary_intel/   Python package
   train_trees.py       LightGBM / CatBoost: --tune on validation, --test with frozen settings
   explain.py           SHAP explanations of the best model -> results/shap/, docs/figures/
   intervals.py         prediction intervals (CQR) for the best model -> results/intervals/
+  drift.py             re-tunes every model per test year 2020-2026 -> results/drift/, docs/figures/
   train_final.py       --check reproduces Run A; default trains the demo model
   build_premerge.py    rebuilds data/premerge_cleaned_dataset/ (2011-2016) from the raw files
   build_harmonized.py  rebuilds data/harmonized/ (2017-2021) from the raw files
@@ -351,7 +424,7 @@ src/salary_intel/   Python package
   clean_survey.py, harmonize.py, explore_survey.py, download_data.py
 app/                Flask web demo (see app/README.md)
 notebooks/          modeling, merge and EDA notebooks; cleaning/ = per-year cleaning + EDA
-docs/               schema mapping spreadsheet; figures/ = SHAP plots used in this README
+docs/               schema mapping spreadsheet; figures/ = plots used in this README
 data/               raw downloads and everything rebuilt from them (ignored)
 archive/            superseded notebooks (plus ignored old CSV outputs on disk)
 ```
@@ -372,6 +445,8 @@ python -m salary_intel.train_trees --run A --model catboost --tune --trials 8   
 python -m salary_intel.train_trees --run A --test              # every frozen model -> results/model_comparison_A.csv
 python -m salary_intel.explain                 # SHAP for LightGBM plain, Run A (~10 min; needs --test first)
 python -m salary_intel.intervals --run A       # 80%/90% prediction intervals (~3 min per run; needs --test first)
+python -m salary_intel.drift                   # drift analysis, all models re-tuned per year (~10 h; resumable)
+python -m salary_intel.drift --phase report    # rebuild drift tables and figures from saved predictions
 ```
 
 The web demo still uses the original elastic net (frozen notebook settings, OS included).

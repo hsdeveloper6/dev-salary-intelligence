@@ -103,6 +103,11 @@ on my resume and talk about in interviews.
    $38k-$173k. Fixed-width baseline also ~90% overall but covers only 53% of Ukraine,
    81% of India, 80% of juniors on 2026; CQR covers 84-95% per country.]
 5. Drift analysis: train up to year N, test on N+1, plot error by year.
+   [done: src/salary_intel/drift.py, test years 2020-2026 (train <= N-2, validate N-1, test N),
+   every model re-tuned per fold; fold 2026 reproduces Run A exactly. LightGBM plain best on
+   average (0.646) and in 5/7 years (detrended wins 2020, 2022); trees beat the elastic net
+   every year; CQR 90% coverage 88-91% each year. Staleness vs a fresh model on the same year:
+   +0.011 RMSE after 1 extra year, ~+0.03 after 2-4. `--phase report` redraws from saved preds.]
 6. Deploy: FastAPI + Docker, host publicly; add MLflow, tests, GitHub Actions.
 
 ## Traps for tree models

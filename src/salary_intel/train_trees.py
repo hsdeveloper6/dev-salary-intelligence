@@ -163,6 +163,49 @@ def offsets(variant, trend, frames):
     return [np.zeros(len(f)) if variant == "plain" else trend(f["survey_year"]) for f in frames]
 
 
+def draw_params(space, n, seed):
+    """n random settings from the grid (seed 42 for a first search, 43 for --append)."""
+    rng = np.random.default_rng(seed)
+    draws = [{k: v[rng.integers(len(v))] for k, v in space.items()} for _ in range(n)]
+    return [{k: (float(v) if isinstance(v, float) else int(v)) for k, v in p.items()} for p in draws]
+
+
+def run_trials(backend, F_tr, y_tr, F_va, y_va, trend, draws, search, label, done=(),
+               on_trial=None):
+    """Fit every draw for both variants with early stopping on validation; return the rows.
+
+    done: (variant, search, trial) keys already finished (skipped, for resuming).
+    on_trial(row): called after each new trial, e.g. to save it straight away.
+    """
+    rows = []
+    for variant in VARIANTS:
+        off_tr, off_va = offsets(variant, trend, [F_tr, F_va])
+        for i, params in enumerate(draws):
+            if (variant, search, i) in done:
+                continue
+            t0 = time.time()
+            m, n = backend.fit(params, F_tr, y_tr - off_tr, F_va, y_va - off_va)
+            v = metrics(y_va, backend.predict(m, F_va, n) + off_va)
+            rows.append(dict(variant=variant, search=search, trial=i, **params,
+                             n_trees=n, val_rmse=v["rmse_log"], val_mean_err=v["mean_err_log"],
+                             seconds=round(time.time() - t0, 1)))
+            print(f"[{backend.name} {label} {variant} {i + 1}/{len(draws)}] val RMSE "
+                  f"{v['rmse_log']:.4f} trees {n} ({rows[-1]['seconds']}s) {params}", flush=True)
+            if on_trial:
+                on_trial(rows[-1])
+    return rows
+
+
+def best_settings(hist, space):
+    """Lowest-validation-RMSE settings per variant."""
+    out = {}
+    for variant in VARIANTS:
+        best = hist[hist.variant == variant].sort_values("val_rmse").iloc[0]
+        out[variant] = dict(params={k: best[k].item() for k in space},
+                            n_trees=int(best.n_trees), val_rmse=float(best.val_rmse))
+    return out
+
+
 def tune(run, backend, trials, append=False):
     """Random search on validation. With append=True, keep the earlier trials in
     results/{model}_trials_{run}.csv, draw new ones with seed 43, and pick the best
@@ -175,23 +218,9 @@ def tune(run, backend, trials, append=False):
     if append and not trials_path.exists():
         raise SystemExit(f"--append needs {trials_path} from an earlier --tune")
     previous = pd.read_csv(trials_path) if append else None
-    rng = np.random.default_rng(43 if append else 42)
     space = backend.SPACE
-    draws = [{k: v[rng.integers(len(v))] for k, v in space.items()} for _ in range(trials)]
-    draws = [{k: (float(v) if isinstance(v, float) else int(v)) for k, v in p.items()} for p in draws]
-
-    rows = []
-    for variant in VARIANTS:
-        off_tr, off_va = offsets(variant, trend, [F_tr, F_va])
-        for i, params in enumerate(draws):
-            t0 = time.time()
-            m, n = backend.fit(params, F_tr, y_tr - off_tr, F_va, y_va - off_va)
-            v = metrics(y_va, backend.predict(m, F_va, n) + off_va)
-            rows.append(dict(variant=variant, search=2 if append else 1, trial=i, **params,
-                             n_trees=n, val_rmse=v["rmse_log"], val_mean_err=v["mean_err_log"],
-                             seconds=round(time.time() - t0, 1)))
-            print(f"[{backend.name} {run} {variant} {i + 1}/{trials}] val RMSE {v['rmse_log']:.4f} "
-                  f"trees {n} ({rows[-1]['seconds']}s) {params}", flush=True)
+    draws = draw_params(space, trials, 43 if append else 42)
+    rows = run_trials(backend, F_tr, y_tr, F_va, y_va, trend, draws, 2 if append else 1, run)
 
     hist = pd.DataFrame(rows)
     if previous is not None:
@@ -203,14 +232,9 @@ def tune(run, backend, trials, append=False):
     frozen = {"run": run, "model": backend.name,
               "trend": {"intercept": float(trend.lr.intercept_),
                         "slope_per_year": float(trend.lr.coef_[0])},
-              "fixed": backend.FIXED, "variants": {}}
-    for variant in VARIANTS:
-        best = hist[hist.variant == variant].sort_values("val_rmse").iloc[0]
-        frozen["variants"][variant] = dict(
-            params={k: best[k].item() for k in space}, n_trees=int(best.n_trees),
-            val_rmse=float(best.val_rmse))
-        print(f"best {variant}: val RMSE {best.val_rmse:.4f}, {int(best.n_trees)} trees, "
-              f"{frozen['variants'][variant]['params']}")
+              "fixed": backend.FIXED, "variants": best_settings(hist, space)}
+    for variant, b in frozen["variants"].items():
+        print(f"best {variant}: val RMSE {b['val_rmse']:.4f}, {b['n_trees']} trees, {b['params']}")
     path = RESULTS / f"{backend.name}_params_{run}.json"
     path.write_text(json.dumps(frozen, indent=2))
     print("saved", path)

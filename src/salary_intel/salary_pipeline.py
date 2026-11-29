@@ -123,11 +123,17 @@ def fit_ycp(train):
         "early": (["YearsCode", "Age"], train["survey_year"].between(2018, 2024)),
         "backup": (["YearsCode"], train["survey_year"].between(2017, 2024)),
     }
+    # A training set that stops before 2022 (drift folds) has no WorkExp rows, so "recent"
+    # can't be fit; it is stored as None and impute_ycp falls back to "backup" for 2025-2026.
+    # "backup" is required. With 2011-2024 training data all three fit, as before.
     fitted = {}
     for name, (cols, year_mask) in specs.items():
         rows = train.loc[year_mask].dropna(subset=cols + ["YearsCodePro"])
         if len(rows) <= len(cols) + 10:
-            raise ValueError(f"{name}: insufficient complete training rows ({len(rows)})")
+            if name == "backup":
+                raise ValueError(f"{name}: insufficient complete training rows ({len(rows)})")
+            fitted[name] = None
+            continue
         fitted[name] = (cols, LinearRegression().fit(rows[cols], rows["YearsCodePro"]))
     return fitted
 
@@ -142,6 +148,8 @@ def impute_ycp(data, models):
              ("early", year.le(2016)),
              ("backup", target_years)]
     for name, eligible in steps:
+        if models[name] is None:      # not fit (see fit_ycp); later steps fill these rows
+            continue
         cols, model = models[name]
         mask = out["YearsCodePro"].isna() & eligible & out[cols].notna().all(axis=1)
         if not mask.any():

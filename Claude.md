@@ -47,10 +47,11 @@ on my resume and talk about in interviews.
 - Results below are on the corrected data, all models re-tuned on validation, test
   scored once. Original-data results are in README (collapsed) and results/original_data/.
 - Elastic net (rescaled per Zou & Hastie 2005; settings from
-  `python -m salary_intel.evaluate --search`, the notebooks' 50k-sample search, which
-  reproduces the frozen original choices): alpha ~0.00072, l1_ratio 0.99 (A) / 0.9 (B).
-  Run A test RMSE 0.699, R^2 0.54, ~$21.3k, mean error +0.08 (original data: 0.782,
-  -0.35); Run B RMSE 0.658, ~$14.2k.
+  `python -m salary_intel.evaluate --search`, full training set, resumable; `--sample 50000`
+  is the class notebooks' time-saving search and reproduces their frozen choices):
+  alpha ~0.00072, l1_ratio 0.5 (A); ~0.00019, 0.7 (B). Run A test RMSE 0.702, R^2 0.53,
+  ~$21.8k, mean error +0.10 (original data, full-data tuning: 0.786, -0.36; notebook
+  0.782); Run B RMSE 0.658, ~$14.3k.
 - Best: LightGBM plain (`src/salary_intel/train_trees.py`, `results/lgbm_params_{A,B}.json`):
   Run A test RMSE 0.670, R^2 0.57, ~$19.3k, mean error +0.02 (detrended 0.685, +0.12).
   Run B RMSE 0.623-0.624, ~$13.3k (variants tie). Validation also picks plain on Run A.

@@ -21,7 +21,7 @@ validation only, then frozen before the test set was scored once
 
 | Model | RMSE (log) | R² | Median $ error | Mean error (log) |
 |---|---|---|---|---|
-| Elastic net | 0.699 | 0.54 | $21.3k | +0.08 |
+| Elastic net | 0.702 | 0.53 | $21.8k | +0.10 |
 | LightGBM, plain | **0.670** | **0.57** | **$19.3k** | +0.02 |
 | LightGBM, detrended | 0.685 | 0.56 | $20.6k | +0.12 |
 | CatBoost, plain | 0.683 | 0.56 | $19.7k | +0.02 |
@@ -31,7 +31,7 @@ validation only, then frozen before the test set was scored once
 
 | Model | RMSE (log) | R² | Median $ error | Mean error (log) |
 |---|---|---|---|---|
-| Elastic net | 0.658 | 0.61 | $14.2k | −0.01 |
+| Elastic net | 0.658 | 0.61 | $14.3k | −0.01 |
 | LightGBM, plain | 0.624 | 0.65 | $13.3k | −0.00 |
 | LightGBM, detrended | **0.623** | 0.65 | $13.3k | −0.00 |
 | CatBoost, plain | 0.629 | 0.64 | $13.4k | −0.01 |
@@ -43,11 +43,14 @@ older equivalents. Every model was re-tuned on validation after the fixes, and e
 was scored once.
 
 - **Models:**
-  - The elastic net is rescaled per Zou & Hastie 2005. Its settings come from the notebooks'
-    search (50,000-row training sample, alpha from 1 down to 1e-6, 7 l1 ratios, lowest
-    validation RMSE wins), then a refit on all training rows: alpha ≈ 0.00072 for both runs,
-    l1_ratio 0.99 (Run A) and 0.9 (Run B). On the original data the same search code picks
-    the notebooks' frozen settings exactly (`python -m salary_intel.evaluate --search`).
+  - The elastic net is rescaled per Zou & Hastie 2005. Its settings come from a validation
+    search on the full training set (`python -m salary_intel.evaluate --search`): 7 l1 ratios,
+    alpha from 1 down to 1e-4 always, then on toward 1e-6 until 3 alphas in a row stop
+    improving. All fits converged and no pick sat at the bottom of the grid. Picks:
+    alpha ≈ 0.00072, l1_ratio 0.5 (Run A); alpha ≈ 0.00019, l1_ratio 0.7 (Run B).
+  - The class notebooks tuned on a 50,000-row sample to save time. `--sample 50000` repeats
+    that and picks their frozen settings exactly. Sample tuning would have scored 0.699
+    (Run A) and 0.658 (Run B) on test: within ±0.003 of the full-data search.
   - LightGBM was tuned with 60 random-search trials per variant (learning rate 0.05),
     with early stopping on validation.
   - CatBoost is 10-20x slower per fit here, so it got 14 trials per variant (learning
@@ -62,8 +65,9 @@ was scored once.
   things: every 2026 row was "MainBranch: Not asked", "OS: Not asked" (otherwise seen only
   in 2017), and 15% of 2026 respondents ticked only job titles that were new that year, so
   they looked as if they had ticked none. With those fixed, the elastic net's 2026 RMSE
-  drops from 0.782 to 0.699, and its mean error goes to +0.08. The fixes were made
-  together, so this doesn't split the gain between them.
+  drops from 0.786 to 0.702 (both tuned on the full training set), and its mean error goes
+  from −0.36 to +0.10. The fixes were made together, so this doesn't split the gain
+  between them.
 - **Plain now beats detrended on Run A.** The detrended variants guess about 12-13% too
   high on 2026, the plain ones about 2%. Validation agrees this time: plain is ahead on
   2025 for both models (LightGBM 0.6552 vs 0.6556, CatBoost 0.6646 vs 0.6658). On the
@@ -84,7 +88,8 @@ was scored once.
 
 | Model | RMSE (log) | R² | Median $ error | Mean error (log) |
 |---|---|---|---|---|
-| Elastic net | 0.782 | 0.42 | $28.6k | −0.35 |
+| Elastic net (notebook, sample-tuned) | 0.782 | 0.42 | $28.6k | −0.35 |
+| Elastic net (full-data tuning) | 0.786 | 0.41 | $28.8k | −0.36 |
 | LightGBM, plain | 0.693 | 0.54 | $21.0k | −0.13 |
 | LightGBM, detrended | **0.683** | **0.56** | **$20.6k** | +0.06 |
 | CatBoost, plain | 0.715 | 0.52 | $22.6k | −0.18 |
@@ -94,13 +99,17 @@ was scored once.
 
 | Model | RMSE (log) | R² | Median $ error | Mean error (log) |
 |---|---|---|---|---|
-| Elastic net | 0.654 | 0.61 | $14.1k | −0.01 |
+| Elastic net (notebook, sample-tuned) | 0.654 | 0.61 | $14.1k | −0.01 |
+| Elastic net (full-data tuning) | 0.654 | 0.61 | $14.2k | −0.01 |
 | LightGBM, plain | 0.621 | 0.65 | $13.2k | −0.00 |
 | LightGBM, detrended | 0.621 | 0.65 | $13.2k | −0.00 |
 | CatBoost, plain | 0.626 | 0.65 | $13.4k | −0.01 |
 | CatBoost, detrended | 0.626 | 0.65 | $13.4k | −0.00 |
 
-Elastic net: alpha ≈ 0.00139, l1_ratio 0.95 (Run A); alpha ≈ 0.00072, l1_ratio 0.99 (Run B).
+Elastic net, notebook: alpha ≈ 0.00139, l1_ratio 0.95 (Run A); alpha ≈ 0.00072, l1_ratio 0.99
+(Run B). Full-data tuning on the same data: alpha 0.0001, l1_ratio 0.7 (Run A, the choice
+`CURRENTmodeling.ipynb` reached before its search was cut short); alpha ≈ 0.00019, l1_ratio 0.7
+(Run B).
 On 2025 validation the LightGBM variants tied (0.6507 vs 0.6508) and plain CatBoost was
 ahead (0.6589 vs 0.6622); detrended won only on 2026. Results and models are kept in
 `results/original_data/` (not in git).
@@ -295,7 +304,8 @@ python -m salary_intel.train_final --check     # 522 columns, Run A validation R
 python -m salary_intel.train_final             # trains on all years -> results/final_model.joblib
 python app/app.py                              # web demo at http://127.0.0.1:5000
 
-python -m salary_intel.evaluate --search --run A   # elastic-net search on validation -> results/enet_params_A.json (~1 h)
+python -m salary_intel.evaluate --search --run A   # elastic-net search on validation -> results/enet_params_A.json
+                                                   #   (full training set: ~40 min Run A, ~1h45 Run B; resumable)
 python -m salary_intel.evaluate --csv combined/all_years_fixed_original.csv   # reproduces phase9's test RMSE (original data)
 python -m salary_intel.train_trees --run A --tune [--append]   # LightGBM search, validation only (~15-30 min)
 python -m salary_intel.train_trees --run A --model catboost --tune --trials 8   # CatBoost search (~1 h per run)

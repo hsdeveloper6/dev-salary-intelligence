@@ -1,14 +1,14 @@
-"""Roadmap step 3: SHAP explanations for the best model (LightGBM, detrended, Run A).
+"""Roadmap step 3: SHAP explanations for the best model (LightGBM plain, Run A).
 
     python -m salary_intel.explain          (~10 min, mostly SHAP on 22k rows)
 
 SHAP gives each feature a number for each person, and the numbers add up exactly:
 
-    tree output = base value + sum of the feature contributions
+    predicted log salary = base value + sum of the feature contributions
 
-The model is "detrended": a straight line handles the year, the trees the rest, so
-
-    predicted log salary = year line(survey_year) + tree output
+The base value is the model's average prediction. VARIANT = "detrended" explains the
+other variant instead, where a straight line handles the year and the trees the rest:
+predicted log salary = year line(survey_year) + tree output.
 
 The target is log salary, so a contribution c multiplies the predicted salary by
 e^c: +0.69 means about x2, -0.69 about /2. SHAP says what the model relies on, not
@@ -42,7 +42,8 @@ from salary_intel.train_trees import CATBOOST, RESULTS, ROOT, YearTrend, load_ru
 OUT = RESULTS / "shap"
 FIGURES = ROOT / "docs" / "figures"
 RUN, TRAIN_SAMPLE, SEED = "A", 10_000, 42
-EXPECTED_TEST_RMSE = 0.68459          # model_comparison_A.csv, lgbm_detrended (corrected data; 0.68278 original)
+VARIANT = "plain"                     # the best model on the corrected data (step 2)
+EXPECTED_TEST_RMSE = 0.67042          # model_comparison_A.csv, lgbm_plain test RMSE
 NICE = {"Country_grouped": "Country", "LanguageHaveWorkedWith": "Languages used",
         "LanguageWantToWorkWith": "Languages wanted", "LanguageHaveWorkedWith_count":
         "Number of languages", "YearsCodePro": "Years coding professionally",
@@ -130,16 +131,24 @@ def country_plot(G, F, top=15):
     return stats
 
 
-def person_table(i, G, base, trend_term, mean_y, X_te, y_te, pred):
-    """One person's explanation: start at the training average, add each part."""
+def person_table(i, G, base, trend_term, mean_y, y_te, pred):
+    """One person's explanation: start at a baseline, add each part.
+
+    Plain: start at the model's base value (its average prediction).
+    Detrended: start at the training average, add the year line, then the trees.
+    """
     g = G.iloc[i].sort_values(key=abs, ascending=False)
-    parts = pd.Series({"year trend (line, 2026 vs training average)": trend_term[i] - mean_y,
-                       "tree base value": base}).pipe(lambda s: pd.concat([s, g]))
+    if trend_term is None:
+        start, parts = base, g
+    else:
+        start = mean_y
+        parts = pd.concat([pd.Series({"year trend (line, 2026 vs training average)":
+                                      trend_term[i] - mean_y, "tree base value": base}), g])
     t = pd.DataFrame({"log_contribution": parts, "factor": np.exp(parts)})
-    total = mean_y + parts.sum()
+    total = start + parts.sum()
     if abs(total - pred[i]) > 1e-6:
         raise SystemExit("check failed: person table doesn't add up to the prediction")
-    t.attrs = dict(start_usd=np.exp(mean_y), predicted_usd=np.exp(total),
+    t.attrs = dict(start_usd=np.exp(start), predicted_usd=np.exp(total),
                    actual_usd=np.exp(y_te.iloc[i]))
     return t
 
@@ -148,13 +157,14 @@ def main():
     warnings.filterwarnings("ignore", category=FutureWarning)
     OUT.mkdir(parents=True, exist_ok=True)
     d = load_run(RUN)
-    (X_tr, _, X_te), (F_tr, _, F_te), (y_tr, _, y_te), pre = d["X"], d["F"], d["y"], d["pre"]
-    trend = YearTrend().fit(F_tr["survey_year"], y_tr)
-    booster = lgb.Booster(model_file=str(RESULTS / f"lgbm_detrended_{RUN}.txt"))
+    (F_tr, _, F_te), (y_tr, _, y_te), pre = d["F"], d["y"], d["pre"]
+    detrended = VARIANT == "detrended"
+    booster = lgb.Booster(model_file=str(RESULTS / f"lgbm_{VARIANT}_{RUN}.txt"))
 
     # 1. Is this the model that was scored?  Same features + same file -> same RMSE.
-    trend_te = trend(F_te["survey_year"])
-    pred_te = booster.predict(F_te) + trend_te
+    trend_te = (YearTrend().fit(F_tr["survey_year"], y_tr)(F_te["survey_year"]) if detrended
+                else None)
+    pred_te = booster.predict(F_te) + (trend_te if detrended else 0)
     check("test RMSE matches step 2", abs(metrics(y_te, pred_te)["rmse_log"] - EXPECTED_TEST_RMSE),
           tol=1e-5)
 
@@ -166,8 +176,8 @@ def main():
     G_tr = group_values(explain_rows(booster, sample).values, F_te.columns, grp)
     check("grouping keeps each person's total", np.abs(G_te.sum(1) - exp_te.values.sum(1)).max())
 
-    # 3. Same question for CatBoost (detrended, Run A): does it rely on the same things?
-    cb = catboost.CatBoostRegressor().load_model(str(RESULTS / f"catboost_detrended_{RUN}.cbm"))
+    # 3. Same question for CatBoost (same variant, Run A): does it rely on the same things?
+    cb = catboost.CatBoostRegressor().load_model(str(RESULTS / f"catboost_{VARIANT}_{RUN}.cbm"))
     C_te = CATBOOST.prepare(F_te)
     pool = catboost.Pool(C_te, cat_features=[c for c in C_te.columns
                                              if not pd.api.types.is_numeric_dtype(C_te[c])])
@@ -216,17 +226,21 @@ def main():
     tables = []
     for q in (25, 50, 75):
         i = int(np.abs(pred_te - np.percentile(pred_te, q)).argmin())
-        t = person_table(i, G_te, base, trend_te, mean_y, X_te, y_te, pred_te)
+        t = person_table(i, G_te, base, trend_te, mean_y, y_te, pred_te)
         a = t.attrs
-        print(f"\np{q} person: start ${a['start_usd']:,.0f} (training average) -> predicted "
+        start = "training average" if detrended else "model's average prediction"
+        print(f"\np{q} person: start ${a['start_usd']:,.0f} ({start}) -> predicted "
               f"${a['predicted_usd']:,.0f}, actual ${a['actual_usd']:,.0f}")
         print(t.head(8).round(3).to_string())
         tables.append(t.assign(person=f"p{q}", predicted_usd=a["predicted_usd"],
                                actual_usd=a["actual_usd"]))
-        labels = ["Year trend (line)"] + [NICE.get(g, g) for g in G_te.columns]
-        data = np.array(["2026"] + [show.iloc[i].get(g, "") for g in G_te.columns], dtype=object)
-        w = shap.Explanation(np.r_[trend_te[i] - mean_y, G_te.iloc[i].values],
-                             base_values=mean_y + base, data=data, feature_names=labels)
+        labels = [NICE.get(g, g) for g in G_te.columns]
+        data = np.array([show.iloc[i].get(g, "") for g in G_te.columns], dtype=object)
+        vals, start_val = G_te.iloc[i].values, base
+        if detrended:   # the year line is one more bar, and the start is the training average
+            labels, data = ["Year trend (line)"] + labels, np.r_[["2026"], data].astype(object)
+            vals, start_val = np.r_[trend_te[i] - mean_y, vals], mean_y + base
+        w = shap.Explanation(vals, base_values=start_val, data=data, feature_names=labels)
         shap.plots.waterfall(w, max_display=12, show=False)
         plt.title(f"Why this prediction: \\${a['predicted_usd']:,.0f} "      # \$: not math mode
                   f"(actual \\${a['actual_usd']:,.0f}); log salary scale")

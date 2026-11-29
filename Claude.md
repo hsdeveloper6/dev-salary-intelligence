@@ -89,9 +89,10 @@ on my resume and talk about in interviews.
    [done: LightGBM and CatBoost, plain + detrended variants, all beat the
    elastic net on both runs; LightGBM is best.]
 3. SHAP explanations (global importance + per-prediction).
-   [done: src/salary_intel/explain.py on LightGBM detrended, Run A test. Country
-   dominates (mean |SHAP| 0.48), then YearsCodePro (0.18), OrgSize (0.08); CatBoost
-   agrees (Spearman 0.94). Found `OpSys_Not asked` = era marker (OS not asked in
+   [done: src/salary_intel/explain.py on LightGBM plain (the best model; VARIANT switch
+   for detrended), Run A test. Country dominates (mean |SHAP| 0.47), then YearsCodePro
+   (0.16), OrgSize (0.09); plain CatBoost agrees (Spearman 0.97). Originally run on
+   detrended, where it found `OpSys_Not asked` = era marker (OS not asked in
    2017 + 2026). Fixed: audit of 2025-2026 format changes, data fixes, OS dropped,
    all models re-tuned and re-scored; old results kept as "original data".]
 4. Prediction intervals: quantile regression and/or conformal prediction;

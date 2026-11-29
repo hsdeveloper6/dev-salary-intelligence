@@ -118,23 +118,25 @@ ahead (0.6589 vs 0.6622); detrended won only on 2026. Results and models are kep
 
 ## What drives the predictions (SHAP)
 
-`python -m salary_intel.explain` explains LightGBM, detrended, Run A, on the 12,157 people in
-the 2026 test set. It's the variant that keeps the year trend as a separate line, which makes
-that part easy to read; the plain variant is now slightly better on test (see above). SHAP splits every prediction into one contribution per
-input, and the contributions add up exactly to the prediction:
+`python -m salary_intel.explain` explains the best model (LightGBM plain, Run A) on the 12,157
+people in the 2026 test set. SHAP splits every prediction into one contribution per input, and
+the contributions add up exactly to the prediction:
 
-    predicted log salary = year line + base value + sum of the contributions
+    predicted log salary = base value + sum of the contributions
+
+The base value is the model's average prediction over the training rows (about $51.6k, low
+because it includes 2011-2014 salaries).
 
 The target is log salary, so a contribution of +0.69 doubles the predicted salary, and −0.69
 halves it.
 
 ![Mean |SHAP| per input](docs/figures/importance_grouped.png)
 
-- **Country dominates:** its average contribution is 0.46 log units, about ×1.6 either way.
-  Next come years of professional coding (0.17) and company size (0.09).
+- **Country dominates:** its average contribution is 0.47 log units, about ×1.6 either way.
+  Next come years of professional coding (0.16) and company size (0.09).
 - **Country effects on the 2026 test set, compared with the average person:**
   - the US ×2.0, Switzerland ×1.9, Australia ×1.5, the UK and Canada ×1.4, Germany ×1.2;
-  - India ×0.35, Ukraine ×0.43, Brazil ×0.46.
+  - India ×0.34, Ukraine ×0.41, Brazil ×0.45.
 
   ![Country effects](docs/figures/effect_Country.png)
 - **Experience pays off quickly, then flattens.** Going from 0 to about 10 years of professional
@@ -143,25 +145,24 @@ halves it.
 
   ![Years coding professionally](docs/figures/effect_YearsCodePro.png)
 - **One person's prediction:** the waterfall below is the respondent whose prediction is the
-  median, chosen by that rule rather than hand-picked. It starts at the average training salary,
-  adds the year line (+0.28, wage growth up to 2026), then each input.
+  median, chosen by that rule rather than hand-picked. It starts at the base value and adds each
+  input: a Dutch developer at a 7,500-person company, predicted $81k (actual $91k).
 
   ![One prediction explained](docs/figures/waterfall_p50.png)
 - **Single columns:** the beeswarm shows the top 20 columns before grouping. Each dot is one
   person: [docs/figures/beeswarm_columns.png](docs/figures/beeswarm_columns.png).
 - **Stability:**
-  - The ranking of the 17 inputs is similar on a 10,000-row training sample (Spearman 0.75).
-  - CatBoost relies on almost the same inputs (Spearman 0.94). It has the same top 2, and then
-    survey year and company size, nearly tied.
+  - The ranking of the 17 inputs is similar on a 10,000-row training sample (Spearman 0.90).
+  - Plain CatBoost relies on almost the same inputs (Spearman 0.97), with the same top 3.
 - **A leak found by SHAP, now fixed:** on the original data the 4th most important single
   column was `OpSys_Not asked`. The operating-system question was left out only in 2017 and 2026,
   so the model learned "not asked" from 2017 respondents and lowered every 2026 prediction by
   about 8%. Like the `YearsCodePro_imputed` flag dropped earlier, it marked the survey era, not
   salary. That led to an audit of every input for 2025-2026 format changes (see
-  [Data fixes](#data-fixes-for-2025-2026)). After the fixes, the only input that moves every 2026
-  prediction the same way is the trees' own `survey_year` (−0.07, because trees treat 2026 like
-  2024, and the year line makes up for it). MainBranch, which used to be "Not asked" for all of
-  2026, now averages −0.01.
+  [Data fixes](#data-fixes-for-2025-2026)). After the fixes, no input moves every 2026 prediction
+  the same way: the largest average shift is years of professional coding (+0.10, but in
+  opposite directions for 19% of people), and `survey_year` adds only +0.02. MainBranch, which
+  used to be "Not asked" for all of 2026, is no longer among the largest shifts.
 - **Caveat:** SHAP shows what the model relies on, not what causes higher pay. Related inputs
   share credit: Age, years coding and professional years move together, and so do country and
   remote work.
@@ -310,7 +311,7 @@ python -m salary_intel.evaluate --csv combined/all_years_fixed_original.csv   # 
 python -m salary_intel.train_trees --run A --tune [--append]   # LightGBM search, validation only (~15-30 min)
 python -m salary_intel.train_trees --run A --model catboost --tune --trials 8   # CatBoost search (~1 h per run)
 python -m salary_intel.train_trees --run A --test              # every frozen model -> results/model_comparison_A.csv
-python -m salary_intel.explain                 # SHAP for LightGBM detrended, Run A (~10 min; needs --test first)
+python -m salary_intel.explain                 # SHAP for LightGBM plain, Run A (~10 min; needs --test first)
 ```
 
 The web demo still uses the original elastic net (frozen notebook settings, OS included).

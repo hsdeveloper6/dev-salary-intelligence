@@ -97,6 +97,11 @@ on my resume and talk about in interviews.
    all models re-tuned and re-scored; old results kept as "original data".]
 4. Prediction intervals: quantile regression and/or conformal prediction;
    check coverage on 2026.
+   [done: src/salary_intel/intervals.py, CQR on LightGBM plain (quantile models reuse
+   plain's settings; validation split 50/50 into early-stop and calibration halves).
+   90% ranges cover 90.0% of 2026 (Run A) and 89.9% (Run B); typical range $81k ->
+   $38k-$173k. Fixed-width baseline also ~90% overall but covers only 53% of Ukraine,
+   81% of India, 80% of juniors on 2026; CQR covers 84-95% per country.]
 5. Drift analysis: train up to year N, test on N+1, plot error by year.
 6. Deploy: FastAPI + Docker, host publicly; add MLflow, tests, GitHub Actions.
 

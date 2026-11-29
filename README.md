@@ -173,6 +173,64 @@ checks that:
 - the contributions add up to every prediction;
 - grouping the 0/1 columns into their questions keeps every total.
 
+## How sure is each prediction (prediction intervals)
+
+`python -m salary_intel.intervals --run A` (and `--run B`) turns the best model's single guess
+into a range with a stated hit rate, e.g. "90% chance this person earns between $38k and $173k",
+and checks that promise on the test set.
+
+**Method: conformalized quantile regression (CQR, Romano et al. 2019).**
+1. **Adaptive ranges:** two extra LightGBM models predict a low and a high salary (the 5th and
+   95th percentile for a 90% range) for someone with these answers. They learn that pay varies
+   more for some people than others. They reuse plain LightGBM's tuned settings, with only the
+   objective changed.
+2. **Calibration:** on held-out data, measure how often people fall outside their range, then
+   widen every range by the amount that puts exactly 90% inside. This step is needed: the raw
+   quantile models only reach about 86%.
+3. **Baseline:** the prediction ± one fixed width for everyone, calibrated the same way.
+
+The validation set is split in two: one half stops the quantile models' training, the other
+calibrates. The test set is used once.
+
+**Test results (90% ranges):**
+
+| | Covered | Average width (log) | Range for a typical prediction |
+|---|---|---|---|
+| Run A (2026), adaptive (CQR) | **90.0%** | 1.76 | $81k → $38k-$173k |
+| Run A (2026), fixed width | 89.8% | 1.84 | $81k → $32k-$204k |
+| Run A (2026), raw quantiles, no calibration | 85.9% | 1.55 | $81k → $43k-$156k |
+| Run B, adaptive (CQR) | **89.9%** | 1.73 | $64k → $31k-$136k |
+| Run B, fixed width | 89.8% | 1.65 | $64k → $28k-$146k |
+
+80% ranges behave the same way: 80.4% covered on 2026 (Run A, CQR), 79.8% on Run B.
+
+- **The promise holds on a new year.** The ranges were calibrated on 2025 and cover 90.0% of 2026
+  salaries. The guarantee assumes new people look like the calibration people; 2025 and 2026 are
+  close enough here. A bigger jump between years could break it, which roadmap step 5 (drift)
+  would show.
+- **Adaptive ranges are fair across groups; fixed ones aren't.** Both methods hit 90% overall,
+  but a single width is too narrow where pay varies a lot and too wide where it doesn't:
+
+  ![90% coverage by country](docs/figures/intervals_coverage_A.png)
+
+  On 2026, the fixed width covers only 53% of Ukrainian, 76% of Brazilian and 81% of Indian
+  respondents, and 80% of people with 0-2 years of professional experience, while covering
+  95-97% in the US, UK and Switzerland. The adaptive ranges cover 90% of Ukrainians and Indians,
+  87% of juniors, and are narrower for the US (worst country: Brazil at 84%). Run B shows the
+  same pattern (worst country: 89% adaptive vs 68% fixed).
+- **On 2026 the adaptive ranges are also narrower on average** (1.76 vs 1.84 log units). On
+  Run B they are slightly wider (1.73 vs 1.65): the price of covering every group.
+- **The ranges are wide.** A typical 90% range spans about ×4.5 (e.g. $38k to $173k). People with
+  the same answers really do earn very different amounts, so this is the honest uncertainty, not
+  a flaw in the method.
+
+  ![Predictions with 90% ranges](docs/figures/intervals_examples_A.png)
+
+**Caveats:**
+- the quantile models aren't tuned separately;
+- the fixed-width baseline's point model picked its number of trees on the whole validation set,
+  so its calibration is very slightly optimistic. CQR's own models don't have this issue.
+
 ## Data
 
 - **Source:** the official survey files (`python -m salary_intel.download_data`
@@ -285,6 +343,7 @@ src/salary_intel/   Python package
   tree_features.py     features for tree models (TreePreprocessor)
   train_trees.py       LightGBM / CatBoost: --tune on validation, --test with frozen settings
   explain.py           SHAP explanations of the best model -> results/shap/, docs/figures/
+  intervals.py         prediction intervals (CQR) for the best model -> results/intervals/
   train_final.py       --check reproduces Run A; default trains the demo model
   build_premerge.py    rebuilds data/premerge_cleaned_dataset/ (2011-2016) from the raw files
   build_harmonized.py  rebuilds data/harmonized/ (2017-2021) from the raw files
@@ -312,6 +371,7 @@ python -m salary_intel.train_trees --run A --tune [--append]   # LightGBM search
 python -m salary_intel.train_trees --run A --model catboost --tune --trials 8   # CatBoost search (~1 h per run)
 python -m salary_intel.train_trees --run A --test              # every frozen model -> results/model_comparison_A.csv
 python -m salary_intel.explain                 # SHAP for LightGBM plain, Run A (~10 min; needs --test first)
+python -m salary_intel.intervals --run A       # 80%/90% prediction intervals (~3 min per run; needs --test first)
 ```
 
 The web demo still uses the original elastic net (frozen notebook settings, OS included).

@@ -171,14 +171,14 @@ def draw_params(space, n, seed):
 
 
 def run_trials(backend, F_tr, y_tr, F_va, y_va, trend, draws, search, label, done=(),
-               on_trial=None):
-    """Fit every draw for both variants with early stopping on validation; return the rows.
+               on_trial=None, variants=VARIANTS):
+    """Fit every draw for each variant with early stopping on validation; return the rows.
 
     done: (variant, search, trial) keys already finished (skipped, for resuming).
     on_trial(row): called after each new trial, e.g. to save it straight away.
     """
     rows = []
-    for variant in VARIANTS:
+    for variant in variants:
         off_tr, off_va = offsets(variant, trend, [F_tr, F_va])
         for i, params in enumerate(draws):
             if (variant, search, i) in done:
@@ -196,10 +196,10 @@ def run_trials(backend, F_tr, y_tr, F_va, y_va, trend, draws, search, label, don
     return rows
 
 
-def best_settings(hist, space):
+def best_settings(hist, space, variants=VARIANTS):
     """Lowest-validation-RMSE settings per variant."""
     out = {}
-    for variant in VARIANTS:
+    for variant in variants:
         best = hist[hist.variant == variant].sort_values("val_rmse").iloc[0]
         out[variant] = dict(params={k: best[k].item() for k in space},
                             n_trees=int(best.n_trees), val_rmse=float(best.val_rmse))

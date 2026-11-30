@@ -75,9 +75,9 @@ def split_validation(n):
     return np.sort(perm[: n // 2]), np.sort(perm[n // 2:])
 
 
-def quantile_model(run, q, params, F_tr, y_tr, F_stop, y_stop):
+def quantile_model(run, q, params, F_tr, y_tr, F_stop, y_stop, out_dir=RESULTS):
     """Load the saved quantile model, or fit it (early stopping on the stop half) and save it."""
-    path = RESULTS / f"lgbm_q{round(q * 100):02d}_{run}.txt"
+    path = out_dir / f"lgbm_q{round(q * 100):02d}_{run}.txt"
     if path.exists():
         print(f"  quantile {q:.2f}: loaded {path.name}", flush=True)
         return lgb.Booster(model_file=str(path))

@@ -63,6 +63,8 @@ def ui_options(X, pre):
         vc = X[c].value_counts()
         opts[c] = [v for v in vc.index if v not in hide]
     for c in LIST_COLS:
+        if c not in pre.list_columns:          # dropped input (e.g. OpSys): not on the form
+            continue
         cols = pre.list_columns[c]
         counts = X[c].str.get_dummies(sep=";").reindex(columns=[k[len(c) + 1:] for k in cols],
                                                        fill_value=0).sum()

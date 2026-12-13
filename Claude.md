@@ -57,7 +57,10 @@ on my resume and talk about in interviews.
   Run B RMSE 0.623-0.624, ~$13.3k (variants tie). Validation also picks plain on Run A.
 - CatBoost (`--model catboost`): Run A plain 0.683, detrended 0.696; Run B 0.629.
   14 trials per variant at learning rate 0.15 (vs LightGBM 60 at 0.05).
-- The web demo still uses the original frozen elastic net (OS included).
+- Web demo (`app/main.py`, FastAPI; logic in `serve.py`): LightGBM plain from
+  `python -m salary_intel.deploy_model` (settings tuned on 2026: same as Run A's, 499 trees,
+  val 0.663; refit on all years) + CQR 90% range calibrated on half of 2026.
+  `python -m salary_intel.serve --check` = form round trip on real 2026 rows.
 - Tree features drop the `YearsCodePro_imputed` flag: it is a pure era marker
   (1 for 2011-2016 and 2025-2026, ~0 otherwise).
 
@@ -109,6 +112,8 @@ on my resume and talk about in interviews.
    every year; CQR 90% coverage 88-91% each year. Staleness vs a fresh model on the same year:
    +0.011 RMSE after 1 extra year, ~+0.03 after 2-4. `--phase report` redraws from saved preds.]
 6. Deploy: FastAPI + Docker, host publicly; add MLflow, tests, GitHub Actions.
+   [in progress: part 1 tuning, part 2 bundle (deploy_model.py), part 3 FastAPI server
+   done. Next: 4 tests, 5 Docker + GitHub Actions, 6 Hugging Face Spaces; MLflow later.]
 
 ## Traps for tree models
 - Trees can't extrapolate `survey_year`: they treat 2026 like 2024 (no wage

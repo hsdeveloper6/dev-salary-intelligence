@@ -87,3 +87,15 @@ class TreePreprocessor:
             raise ValueError("transform produced different columns than training")
         out.columns = self.columns
         return out
+
+
+def groups(pre):
+    """Map each model column to the question it came from.
+
+    The 0/1 columns of a multi-answer list (e.g. 144 LanguageHaveWorkedWith_*)
+    all map to that list; Age_imputed (a 0/1 flag) maps to Age. SHAP values add
+    up, so summing a group's columns gives that question's contribution.
+    """
+    owner = {raw: lc for lc, cols in pre.list_columns.items() for raw in cols}
+    owner["Age_imputed"] = "Age"
+    return pd.Series([owner.get(raw, raw) for raw in pre.raw_names], index=pre.columns)

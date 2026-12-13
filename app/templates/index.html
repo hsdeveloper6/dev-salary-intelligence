@@ -59,8 +59,9 @@
 <body>
 <header>
   <h1>Developer Salary Estimator</h1>
-  <p>Enter a developer's profile. Our rescaled elastic net (Zou &amp; Hastie, 2005), trained on Stack Overflow
-     surveys from 2011 to 2026, predicts their yearly pay at 2026 levels. Leave anything blank to skip it.</p>
+  <p>Enter a developer's profile. A LightGBM model trained on Stack Overflow surveys from 2011 to 2026
+     predicts their yearly pay at 2026 levels, with a range that holds 90% of similar developers.
+     Leave anything blank to skip it.</p>
 </header>
 
 <main>
@@ -103,7 +104,6 @@
       <div class="grid">
         <div><label>Languages you've worked with</label><div class="picker" data-list="LanguageHaveWorkedWith"></div></div>
         <div><label>Languages you want to work with</label><div class="picker" data-list="LanguageWantToWorkWith"></div></div>
-        <div><label>Operating system</label><div class="picker" data-list="OpSys"></div></div>
       </div>
     </fieldset>
 
@@ -116,8 +116,11 @@
     <div class="range" id="range">Fill in the form and press Estimate.</div>
     <div class="bars" id="bars"></div>
     <p class="muted" id="note"></p>
-    <footer>Model: elastic net, α = 0.00139, l1_ratio = 0.95, refit on all years.
-      Error when forecasting a new year (Run A test on 2026): RMSE 0.78 on log pay, median miss ≈ $28.6k.</footer>
+    <footer>Model: LightGBM ({{ meta.n_trees }} trees), trained on {{ meta.point_years[0] }}-{{ meta.point_years[1] }}.
+      Error when forecasting a new year ({{ meta.val_year }}): RMSE {{ "%.3f"|format(meta.val_rmse) }} on log pay.
+      The 90% range was calibrated on {{ meta.calibration_rows }} {{ meta.val_year }} answers it never trained on.
+      Data: <a href="https://survey.stackoverflow.co/">Stack Overflow Developer Survey</a>
+      (Open Database License). Built {{ meta.built }}.</footer>
   </aside>
 </main>
 
@@ -171,15 +174,22 @@ document.getElementById("f").onsubmit = async e => {
   const r = await fetch("/predict", { method: "POST", headers: { "Content-Type": "application/json" },
                                       body: JSON.stringify(body) });
   const d = await r.json();
-  if (!r.ok) { document.getElementById("range").innerHTML = '<span class="err">' + d.error + "</span>"; return; }
+  if (!r.ok) {   // FastAPI errors: {"detail": "..."} or a list of problems
+    const det = Array.isArray(d.detail)
+      ? d.detail.map(x => typeof x === "string" ? x : (x.loc || []).slice(-1)[0] + ": " + x.msg).join("; ")
+      : d.detail;
+    const el = document.getElementById("range"); el.textContent = "";
+    const span = document.createElement("span"); span.className = "err"; span.textContent = det;
+    el.appendChild(span); return;
+  }
 
   document.getElementById("salary").textContent = money(d.salary);
   document.getElementById("range").textContent =
-    "About half of similar developers: " + money(d.low) + " – " + money(d.high);
+    d.level + "% of similar developers earn between " + money(d.low) + " and " + money(d.high);
 
   const max = Math.max(...d.factors.map(f => Math.abs(f.pct)), 1);
   document.getElementById("bars").innerHTML =
-    '<div class="muted" style="margin-bottom:6px">What moved the estimate, vs. an average respondent (' + money(d.average) + ")</div>" +
+    '<div class="muted" style="margin-bottom:6px">What moved the estimate, vs. the average prediction (' + money(d.average) + ")</div>" +
     d.factors.map(f => {
       const w = Math.min(Math.abs(f.pct) / max, 1) * 50;
       const style = f.pct >= 0 ? `left:50%;width:${w}%;background:var(--up)` : `right:50%;width:${w}%;background:var(--down)`;

@@ -38,6 +38,7 @@ import shap  # noqa: E402
 from salary_intel.evaluate import metrics  # noqa: E402
 from salary_intel.salary_pipeline import CAT_COLS, LIST_COLS  # noqa: E402
 from salary_intel.train_trees import CATBOOST, RESULTS, ROOT, YearTrend, load_run  # noqa: E402
+from salary_intel.tree_features import groups  # noqa: E402
 
 OUT = RESULTS / "shap"
 FIGURES = ROOT / "docs" / "figures"
@@ -58,18 +59,6 @@ def check(name, worst, tol=1e-6):
     print(f"check {name}: largest difference {worst:.2e}")
     if worst > tol:
         raise SystemExit(f"check failed: {name}")
-
-
-def groups(pre):
-    """Map each model column to the question it came from.
-
-    The 0/1 columns of a multi-answer list (e.g. 144 LanguageHaveWorkedWith_*)
-    all map to that list; Age_imputed (a 0/1 flag) maps to Age. SHAP values add
-    up, so summing a group's columns gives that question's contribution.
-    """
-    owner = {raw: lc for lc, cols in pre.list_columns.items() for raw in cols}
-    owner["Age_imputed"] = "Age"
-    return pd.Series([owner.get(raw, raw) for raw in pre.raw_names], index=pre.columns)
 
 
 def group_values(values, columns, grp):

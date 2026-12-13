@@ -1,10 +1,9 @@
 """
-Phase 10, step 1: build results/final_model.joblib for the web demo.
+Pipeline check: reproduce Run A's elastic net with the shared preprocessor.
 
 Run from the repo root (after `pip install -e .`):
 
-    python -m salary_intel.train_final --check   # reproduce Run A first (~30 s)
-    python -m salary_intel.train_final           # refit on ALL years and save the model
+    python -m salary_intel.train_final --check   # ~30 s
 
 --check fits the shared preprocessor on 2011-2024, trains the chosen elastic
 net, and scores 2025.  If it prints about the same column count and
@@ -13,12 +12,13 @@ notebook: 0.6779 on the corrected data (Phase 7 got 0.6783 on the original data,
 before the 2025-2026 job-type fixes).  It keeps every input, OS included, and the
 notebook's frozen settings, so it checks the pipeline, not the new model choice.
 It never touches the 2026 test set.
+
+ui_options() (the web form's answer lists) is used by deploy_model.py. The web demo's
+model itself is built by `python -m salary_intel.deploy_model --build` (LightGBM).
 """
 import argparse
-import os
 from pathlib import Path
 
-import joblib
 import numpy as np
 from scipy import sparse
 from sklearn.linear_model import ElasticNet
@@ -29,12 +29,10 @@ from salary_intel.salary_pipeline import (CAT_COLS, LIST_COLS, SalaryPreprocesso
 # This file is <repo>/src/salary_intel/train_final.py, so parents[2] is <repo>.
 ROOT = Path(__file__).resolve().parents[2]
 CSV = ROOT / "combined" / "all_years_fixed.csv"
-RESULTS = ROOT / "results"
 # Run A's frozen enet_rescaled choice (Phase 7 -> phase9.ipynb): alpha = 0.00139, l1_ratio = 0.95.
 # 0.00139 is grid point np.logspace(0, -4, 15)[10]; use the exact value.
 A_ALPHA, A_L1 = float(np.logspace(0, -4, 15)[10]), 0.95
 VAL_RMSE_A = 0.6779    # Run A validation RMSE (2025) on the corrected data (0.6783 original)
-TEST_RMSE_A = 0.78228  # Run A test RMSE (2026, phase9.ipynb, original data)
 
 
 def fit_enet(Xt, y):
@@ -76,31 +74,14 @@ def ui_options(X, pre):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--check", action="store_true")
+    ap.add_argument("--check", action="store_true", help="reproduce Run A's validation RMSE")
     ap.add_argument("--csv", default=CSV)
     args = ap.parse_args()
-
+    if not args.check:
+        ap.error("use --check (the web demo's model: python -m salary_intel.deploy_model --build)")
     X, y = phase3(load_csv(args.csv))
     print("rows:", len(X))
-    if args.check:
-        check_run_a(X, y)
-        return
-
-    pre = SalaryPreprocessor()
-    Xt = pre.fit_transform(X.copy())            # ALL years, 2011-2026
-    m = fit_enet(Xt, y)
-    coef, b0, xbar = rescale(m, Xt, y)
-    print(f"final model: {Xt.shape[1]} columns, {(coef != 0).sum()} nonzero, "
-          f"converged in {m.n_iter_} iterations")
-
-    os.makedirs(RESULTS, exist_ok=True)
-    joblib.dump({"pre": pre, "coef": coef, "b0": b0, "xbar": xbar,
-                 "names": pre.feature_names(), "alpha": A_ALPHA, "l1_ratio": A_L1,
-                 "err_rmse": TEST_RMSE_A, "options": ui_options(X, pre),
-                 "defaults": {c: X[c].mode()[0] for c in ["Country_grouped"]},
-                 "y_mean": float(np.mean(y))},
-                RESULTS / "final_model.joblib", compress=3)
-    print("saved", RESULTS / "final_model.joblib")
+    check_run_a(X, y)
 
 
 if __name__ == "__main__":

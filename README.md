@@ -417,12 +417,14 @@ src/salary_intel/   Python package
   explain.py           SHAP explanations of the best model -> results/shap/, docs/figures/
   intervals.py         prediction intervals (CQR) for the best model -> results/intervals/
   drift.py             re-tunes every model per test year 2020-2026 -> results/drift/, docs/figures/
-  train_final.py       --check reproduces Run A; default trains the demo model
+  deploy_model.py      the web demo's model: --tune on 2026, --build on all years -> results/deploy/
+  serve.py             model logic for the web server (prediction, 90% range, SHAP factors)
+  train_final.py       --check reproduces Run A (pipeline check)
   build_premerge.py    rebuilds data/premerge_cleaned_dataset/ (2011-2016) from the raw files
   build_harmonized.py  rebuilds data/harmonized/ (2017-2021) from the raw files
   build_cleaned_v2.py  rebuilds data/cleaned_v2/ (2022-2026) from the raw files
   clean_survey.py, harmonize.py, explore_survey.py, download_data.py
-app/                Flask web demo (see app/README.md)
+app/                FastAPI web demo (see app/README.md)
 notebooks/          modeling, merge and EDA notebooks; cleaning/ = per-year cleaning + EDA
 docs/               schema mapping spreadsheet; figures/ = plots used in this README
 data/               raw downloads and everything rebuilt from them (ignored)
@@ -434,8 +436,10 @@ archive/            superseded notebooks (plus ignored old CSV outputs on disk)
 ```bash
 pip install -e .                               # installs salary_intel and its dependencies
 python -m salary_intel.train_final --check     # 522 columns, Run A validation RMSE 0.6779 (0.6783 on the original data)
-python -m salary_intel.train_final             # trains on all years -> results/final_model.joblib
-python app/app.py                              # web demo at http://127.0.0.1:5000
+python -m salary_intel.deploy_model --tune     # demo model settings: train 2011-2025, pick on 2026 (~30 min; resumable)
+python -m salary_intel.deploy_model --build    # demo model on all years + 90% range -> results/deploy/model.joblib (~2 min)
+python -m salary_intel.serve --check           # the web form reproduces real 2026 answers exactly
+uvicorn app.main:app --reload                  # web demo at http://127.0.0.1:8000 (API docs at /docs)
 
 python -m salary_intel.evaluate --search --run A   # elastic-net search on validation -> results/enet_params_A.json
                                                    #   (full training set: ~40 min Run A, ~1h45 Run B; resumable)
@@ -449,7 +453,8 @@ python -m salary_intel.drift                   # drift analysis, all models re-t
 python -m salary_intel.drift --phase report    # rebuild drift tables and figures from saved predictions
 ```
 
-The web demo still uses the original elastic net (frozen notebook settings, OS included).
+The web demo uses LightGBM plain, refit on all years with settings picked on 2026, and a 90% range
+calibrated on half of 2026 (see app/README.md).
 
 You need `combined/all_years_fixed.csv` first (see Data flow). Notebooks can be
 opened from any folder: their first cell changes to the repo root.

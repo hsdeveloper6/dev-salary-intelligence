@@ -58,7 +58,7 @@ confirms the model sees exactly the same features as for the real rows.
 
 ## Hosting
 
-The demo runs on [Render](https://render.com)'s free plan (`render.yaml` at the repo root): Render
+The demo runs at https://dev-salary-estimator.onrender.com, on [Render](https://render.com)'s free plan (`render.yaml` at the repo root): Render
 builds the `Dockerfile` from GitHub on every push to `main`. The model file isn't in git, so the
 build downloads it from the Hugging Face Hub
 ([hsdeveloper/dev-salary-estimator-model](https://huggingface.co/hsdeveloper/dev-salary-estimator-model)),

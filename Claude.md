@@ -112,12 +112,14 @@ on my resume and talk about in interviews.
    every year; CQR 90% coverage 88-91% each year. Staleness vs a fresh model on the same year:
    +0.011 RMSE after 1 extra year, ~+0.03 after 2-4. `--phase report` redraws from saved preds.]
 6. Deploy: FastAPI + Docker, host publicly; add MLflow, tests, GitHub Actions.
-   [in progress: part 1 tuning, part 2 bundle (deploy_model.py), part 3 FastAPI server
-   done; part 4 tests done (`pytest`, 38 tests: a fake survey + tiny bundle so they run
-   without the data; real-data tests skip when it's missing); part 5 Docker (Dockerfile,
-   versions pinned in requirements-serve.txt, model copied to model/) + GitHub Actions
-   (.github/workflows/ci.yml: pytest, and a Docker build around a tiny fake-data model).
-   Next: 6 Hugging Face Spaces; MLflow later.]
+   [done: deploy_model.py (settings tuned on 2026, refit on all years + CQR 90% range),
+   FastAPI app (app/main.py, serve.py), 38 pytest tests (fake survey; real-data tests skip
+   without data), Dockerfile + GitHub Actions CI, hosted on Render's free plan
+   (render.yaml) at https://dev-salary-estimator.onrender.com. HF Docker Spaces now need PRO,
+   so the model file lives in a public HF *model* repo (hsdeveloper/dev-salary-estimator-model)
+   and the Docker build downloads it, pinned to a commit + SHA-256. After rebuilding the
+   model: scripts/publish_model.py, then update MODEL_URL/MODEL_SHA256 in the Dockerfile.
+   Still open: MLflow.]
 
 ## Traps for tree models
 - Trees can't extrapolate `survey_year`: they treat 2026 like 2024 (no wage

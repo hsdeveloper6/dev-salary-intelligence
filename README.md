@@ -5,6 +5,11 @@ Predicting developer salaries from 16 years (2011-2026) of the
 
 Extends a team project from UC Davis ECS 171 (Fall 2026), which I led.
 
+**Live demo:** https://dev-salary-estimator.onrender.com (API docs at
+[/docs](https://dev-salary-estimator.onrender.com/docs); free hosting sleeps when idle, so the
+first visit can take about a minute). Model:
+[huggingface.co/hsdeveloper/dev-salary-estimator-model](https://huggingface.co/hsdeveloper/dev-salary-estimator-model).
+
 ## Results
 
 Two splits:

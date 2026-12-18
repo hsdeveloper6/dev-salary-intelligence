@@ -148,8 +148,16 @@ def form_differences(b, real):
     via_form.index = direct.index
     diff = []
     for c in direct.columns:
-        a, f = direct[c].astype(object), via_form[c].astype(object)
-        same = (a.isna() & f.isna()) | (a == f)    # blank == blank (pandas says NaN != NaN)
+        a, f = direct[c], via_form[c]
+        if pd.api.types.is_numeric_dtype(a) and pd.api.types.is_numeric_dtype(f):
+            # Numbers computed by a regression (estimated professional years) can differ in
+            # the ~16th digit between one row and a batch on some CPUs: compare to 1e-9.
+            a, f = a.to_numpy(float), f.to_numpy(float)
+            same = np.isclose(a, f, rtol=1e-9, atol=1e-9, equal_nan=True)
+        else:                                       # text / categories: exact
+            a, f = a.astype(object), f.astype(object)
+            same = (a.isna() & f.isna()) | (a == f)    # blank == blank (pandas says NaN != NaN)
+            same = same.to_numpy()
         if not same.all():
             diff.append((c, int((~same).sum())))
     return diff

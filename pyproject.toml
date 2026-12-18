@@ -32,7 +32,7 @@ where = ["src"]
 
 [project.optional-dependencies]
 # pip install -e ".[dev]"  ->  tests (TestClient needs httpx2)
-dev = ["pytest", "httpx2"]
+dev = ["pytest", "httpx2", "huggingface_hub"]   # huggingface_hub: scripts/publish_model.py
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]

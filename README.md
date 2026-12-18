@@ -426,7 +426,8 @@ src/salary_intel/   Python package
   clean_survey.py, harmonize.py, explore_survey.py, download_data.py
 app/                FastAPI web demo (see app/README.md)
 tests/              pytest suite (fake survey + tiny model, so it runs without the data)
-scripts/            tiny_bundle.py: the fake-data model CI builds the Docker image around
+scripts/            tiny_bundle.py (fake-data model for CI), publish_model.py / fetch_model.py (model on the HF Hub)
+render.yaml         hosting on Render (free plan; builds the Dockerfile on every push)
 Dockerfile          web demo image (pinned versions in requirements-serve.txt)
 .github/workflows/  CI: tests + Docker build/smoke test on every push
 notebooks/          modeling, merge and EDA notebooks; cleaning/ = per-year cleaning + EDA
@@ -447,9 +448,11 @@ uvicorn app.main:app --reload                  # web demo at http://127.0.0.1:80
 pip install -e ".[dev]" && pytest               # 38 tests, ~15 s (real-data tests skip if data/model are missing)
 
 # the web demo as a Docker container (image ~820 MB; first build ~8 min, then cached)
-cp results/deploy/model.joblib model/          # the model isn't in git; Docker copies it from model/
-docker build -t salary-intel .
+cp results/deploy/model.joblib model/          # optional: without it, the build downloads the pinned model
+docker build -t salary-intel .                 #   from huggingface.co/hsdeveloper/dev-salary-estimator-model
 docker run -p 7860:7860 salary-intel           # http://localhost:7860
+python scripts/publish_model.py                # after rebuilding the model: upload it to the Hub, then paste
+                                               #   the printed MODEL_URL / MODEL_SHA256 into the Dockerfile
 
 python -m salary_intel.evaluate --search --run A   # elastic-net search on validation -> results/enet_params_A.json
                                                    #   (full training set: ~40 min Run A, ~1h45 Run B; resumable)

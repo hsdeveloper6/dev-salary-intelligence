@@ -5,6 +5,7 @@
 !pyproject.toml
 !src/
 !app/
-!model/model.joblib
+!model/
+!scripts/fetch_model.py
 **/__pycache__
 **/*.egg-info

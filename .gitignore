@@ -11,8 +11,10 @@ data/
 # Generated outputs
 combined/
 results/
-# model/model.joblib is copied in for docker build (see Dockerfile); never committed
-model/
+# model/model.joblib is copied in for docker build (see Dockerfile); never committed.
+# The empty folder is kept (model/.gitkeep) so the Dockerfile's COPY works on a fresh clone.
+model/*
+!model/.gitkeep
 
 # Tooling
 .DS_Store

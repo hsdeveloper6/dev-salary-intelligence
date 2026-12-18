@@ -1,0 +1,10 @@
+# Render Blueprint: the hosted web demo (free plan).
+# Render builds the Dockerfile from this GitHub repo on every push to main. The model isn't in
+# git, so the Docker build downloads the pinned upload from the Hugging Face Hub (see Dockerfile).
+services:
+  - type: web
+    name: dev-salary-estimator
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /health

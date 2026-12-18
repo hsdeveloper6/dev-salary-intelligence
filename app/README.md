@@ -56,4 +56,16 @@ bundle from somewhere else. Needs `combined/all_years_fixed.csv` to build the mo
 `python -m salary_intel.serve --check` turns 500 real 2026 survey answers into form inputs and
 confirms the model sees exactly the same features as for the real rows.
 
+## Hosting
+
+The demo runs on [Render](https://render.com)'s free plan (`render.yaml` at the repo root): Render
+builds the `Dockerfile` from GitHub on every push to `main`. The model file isn't in git, so the
+build downloads it from the Hugging Face Hub
+([hsdeveloper/dev-salary-estimator-model](https://huggingface.co/hsdeveloper/dev-salary-estimator-model)),
+pinned to one upload and checked against its SHA-256. Free instances sleep after ~15 min without
+visitors; the first visit after that takes about a minute.
+
+After rebuilding the model: `python scripts/publish_model.py`, then paste the printed
+`MODEL_URL` / `MODEL_SHA256` into the `Dockerfile` and push.
+
 Data: [Stack Overflow Developer Survey](https://survey.stackoverflow.co/), Open Database License.

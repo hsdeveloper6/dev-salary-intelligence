@@ -61,8 +61,9 @@ class TreePreprocessor:
         return out.drop(columns=["WorkExp", "YearsCodePro_imputed"])
 
     def _encode(self, d, list_columns=None):
-        for c in CAT_COLS:
-            d[c] = pd.Categorical(d[c], categories=self.categories[c])
+        for c in CAT_COLS:   # answers not seen in training -> missing (set explicitly: newer
+            known = d[c].isin(self.categories[c])          # pandas raises instead of doing it)
+            d[c] = pd.Categorical(d[c].where(known), categories=self.categories[c])
         parts = encode_lists(d, list_columns)
         dense = [p.sparse.to_dense().astype("uint8") for p in parts]
         out = pd.concat([d.drop(columns=present_lists(d)), *dense], axis=1)

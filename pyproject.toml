@@ -29,3 +29,11 @@ dependencies = [
 # "src layout": the importable package lives in src/salary_intel/
 [tool.setuptools.packages.find]
 where = ["src"]
+
+[project.optional-dependencies]
+# pip install -e ".[dev]"  ->  tests (TestClient needs httpx2)
+dev = ["pytest", "httpx2"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]          # repo root, so tests can import app.main

@@ -440,6 +440,7 @@ python -m salary_intel.deploy_model --tune     # demo model settings: train 2011
 python -m salary_intel.deploy_model --build    # demo model on all years + 90% range -> results/deploy/model.joblib (~2 min)
 python -m salary_intel.serve --check           # the web form reproduces real 2026 answers exactly
 uvicorn app.main:app --reload                  # web demo at http://127.0.0.1:8000 (API docs at /docs)
+pip install -e ".[dev]" && pytest               # 38 tests, ~15 s (real-data tests skip if data/model are missing)
 
 python -m salary_intel.evaluate --search --run A   # elastic-net search on validation -> results/enet_params_A.json
                                                    #   (full training set: ~40 min Run A, ~1h45 Run B; resumable)

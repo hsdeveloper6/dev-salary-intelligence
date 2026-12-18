@@ -50,7 +50,6 @@ VAL_YEAR = 2026                       # newest year: picks the settings, never t
 SEARCHES = [(1, 30, 42), (2, 30, 43)]  # (search id, trials, seed): Run A's 60 LightGBM draws
 VARIANTS = ["plain"]
 LEVEL, QUANTILES = 90, (0.05, 0.95)
-BUNDLE = OUT / "model.joblib"
 
 
 def log(msg):
@@ -99,15 +98,26 @@ def tune():
 
 
 def build():
+    """Load the data and the part-1 settings, then build results/deploy/model.joblib."""
     params_path = OUT / "lgbm_params.json"
     if not params_path.exists():
         raise SystemExit("run --tune first (needs results/deploy/lgbm_params.json)")
     tuned = json.loads(params_path.read_text())
-    params, n_trees = tuned["params"], tuned["n_trees"]
-    t0 = time.time()
-    for old in OUT.glob("lgbm_q*_deploy.txt"):   # quantile_model reuses saved files: start fresh
-        old.unlink()
     X, y = phase3(load_csv(CSV))
+    build_bundle(X, y, tuned["params"], tuned["n_trees"], OUT, val_rmse=tuned["val_rmse"])
+
+
+def build_bundle(X, y, params, n_trees, out_dir, val_rmse=None, val_year=VAL_YEAR):
+    """Fit the point model and the 90% range on X/y; save out_dir/model.joblib; return its path.
+
+    Takes the data as arguments (instead of loading the CSV) so tests can run it on a small
+    fake survey. val_rmse is only recorded in the metadata.
+    """
+    t0 = time.time()
+    out_dir.mkdir(parents=True, exist_ok=True)
+    bundle_path = out_dir / "model.joblib"
+    for old in out_dir.glob("lgbm_q*_deploy.txt"):   # quantile_model reuses saved files: start fresh
+        old.unlink()
     y = np.asarray(y, float)
     years = X["survey_year"].to_numpy()
 
@@ -115,18 +125,18 @@ def build():
     pre_point = TreePreprocessor(drop=DROP)
     F_all = pre_point.fit_transform(X.copy())
     point, _ = LGBM.fit(params, F_all, y, n_trees=n_trees)
-    log(f"point model: {len(y):,} rows (2011-{years.max()}), {F_all.shape[1]} features, "
+    log(f"point model: {len(y):,} rows ({years.min()}-{years.max()}), {F_all.shape[1]} features, "
         f"{n_trees} trees ({time.time() - t0:.0f}s)")
 
     # 2. 90% range: train 2011-2025, stop on half of 2026, calibrate on the other half.
-    tr, va = years < VAL_YEAR, years == VAL_YEAR
+    tr, va = years < val_year, years == val_year
     pre_range = TreePreprocessor(drop=DROP)
     F_tr = pre_range.fit_transform(X[tr].copy())
     F_va = pre_range.transform(X[va].copy())
     y_va = y[va]
     stop, cal = split_validation(len(y_va))
     lo_m, hi_m = (quantile_model("deploy", q, params, F_tr, y[tr], F_va.iloc[stop], y_va[stop],
-                                 out_dir=OUT) for q in QUANTILES)
+                                 out_dir=out_dir) for q in QUANTILES)
     F_cal, y_cal = F_va.iloc[cal], y_va[cal]
     lo_cal, hi_cal = lo_m.predict(F_cal), hi_m.predict(F_cal)
     p_cal = point.predict(pre_point.transform(X[va].iloc[cal].copy()))
@@ -154,24 +164,25 @@ def build():
         "y_mean": float(np.mean(y)),
         "meta": {"model": "LightGBM plain", "params": params, "n_trees": n_trees,
                  "point_years": [int(years.min()), int(years.max())],
-                 "range_train_years": [int(years.min()), VAL_YEAR - 1],
-                 "val_year": VAL_YEAR, "val_rmse": tuned["val_rmse"],
+                 "range_train_years": [int(years.min()), val_year - 1],
+                 "val_year": val_year, "val_rmse": val_rmse,
                  "calibration_coverage": coverage, "calibration_rows": len(cal),
                  "built": datetime.date.today().isoformat(),
                  "versions": {"python": platform.python_version(), "pandas": pd.__version__,
                               "numpy": np.__version__, "scikit-learn": sklearn.__version__,
                               "lightgbm": lgb.__version__}},
     }
-    joblib.dump(bundle, BUNDLE, compress=3)
+    joblib.dump(bundle, bundle_path, compress=3)
 
     # 4. Reload and replay: the saved file must give the same numbers as the objects above.
-    b = joblib.load(BUNDLE)
-    rows = X[va].iloc[cal[:200]].copy()
+    b = joblib.load(bundle_path)
+    rows = X[va].iloc[cal[:200]].copy()          # (fewer if the calibration half is small)
     again = lgb.Booster(model_str=b["point"]).predict(b["pre_point"].transform(rows.copy()))
     lo2 = lgb.Booster(model_str=b["low"]).predict(b["pre_range"].transform(rows.copy()))
     check("reloaded bundle reproduces predictions",
           np.allclose(again, p_cal[:200]) and np.allclose(lo2, lo_cal[:200]))
-    log(f"saved {BUNDLE} ({BUNDLE.stat().st_size / 1e6:.1f} MB) in {time.time() - t0:.0f}s")
+    log(f"saved {bundle_path} ({bundle_path.stat().st_size / 1e6:.1f} MB) in {time.time() - t0:.0f}s")
+    return bundle_path
 
 
 def main():

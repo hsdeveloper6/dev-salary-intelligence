@@ -113,7 +113,9 @@ on my resume and talk about in interviews.
    +0.011 RMSE after 1 extra year, ~+0.03 after 2-4. `--phase report` redraws from saved preds.]
 6. Deploy: FastAPI + Docker, host publicly; add MLflow, tests, GitHub Actions.
    [in progress: part 1 tuning, part 2 bundle (deploy_model.py), part 3 FastAPI server
-   done. Next: 4 tests, 5 Docker + GitHub Actions, 6 Hugging Face Spaces; MLflow later.]
+   done; part 4 tests done (`pytest`, 38 tests: a fake survey + tiny bundle so they run
+   without the data; real-data tests skip when it's missing). Next: 5 Docker + GitHub
+   Actions, 6 Hugging Face Spaces; MLflow later.]
 
 ## Traps for tree models
 - Trees can't extrapolate `survey_year`: they treat 2026 like 2024 (no wage

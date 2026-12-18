@@ -137,12 +137,11 @@ def as_form(row):
     return form
 
 
-def round_trip(n=500, seed=0):
-    from salary_intel.salary_pipeline import load_csv, phase3
-    from salary_intel.train_final import CSV
-    b = load_bundle()
-    X, _ = phase3(load_csv(CSV))
-    real = X[X.survey_year == YEAR].sample(n, random_state=seed)
+def form_differences(b, real):
+    """Model features that differ between real rows and the same rows sent through the form.
+
+    Returns [(column, rows that differ)]; empty means the form reproduces the real rows.
+    """
     pre = b["pre_point"]
     direct = pre.transform(real.copy())
     via_form = pd.concat([pre.transform(build_row(as_form(r))) for _, r in real.iterrows()])
@@ -153,13 +152,27 @@ def round_trip(n=500, seed=0):
         same = (a.isna() & f.isna()) | (a == f)    # blank == blank (pandas says NaN != NaN)
         if not same.all():
             diff.append((c, int((~same).sum())))
-    print(f"round trip on {n} real {YEAR} rows: {len(direct.columns)} features, "
-          f"{len(diff)} differ {diff[:10]}")
+    return diff
+
+
+def shap_gap(b, F):
+    """Largest |base + contributions - prediction| over the rows of F (should be ~0)."""
+    return max(abs(sum(explain(b, F.iloc[[i]])[0]) + explain(b, F.iloc[[i]])[1]
+                   - b["point"].predict(F.iloc[[i]])[0]) for i in range(len(F)))
+
+
+def round_trip(n=500, seed=0):
+    from salary_intel.salary_pipeline import load_csv, phase3
+    from salary_intel.train_final import CSV
+    b = load_bundle()
+    X, _ = phase3(load_csv(CSV))
+    real = X[X.survey_year == YEAR].sample(n, random_state=seed)
+    diff = form_differences(b, real)
+    print(f"round trip on {n} real {YEAR} rows: {len(diff)} features differ {diff[:10]}")
     if diff:
         raise SystemExit("check failed: the form does not reproduce real rows")
-    worst = max(abs(sum(explain(b, direct.iloc[[i]])[0]) + explain(b, direct.iloc[[i]])[1]
-                    - b["point"].predict(direct.iloc[[i]])[0]) for i in range(20))
-    print(f"SHAP values add up to the prediction: largest gap {worst:.1e}")
+    gap = shap_gap(b, b["pre_point"].transform(real.iloc[:20].copy()))
+    print(f"SHAP values add up to the prediction: largest gap {gap:.1e}")
     print("example:", predict(b, as_form(real.iloc[0])))
 
 

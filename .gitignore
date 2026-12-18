@@ -11,6 +11,8 @@ data/
 # Generated outputs
 combined/
 results/
+# model/model.joblib is copied in for docker build (see Dockerfile); never committed
+model/
 
 # Tooling
 .DS_Store

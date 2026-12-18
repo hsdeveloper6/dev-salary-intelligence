@@ -425,6 +425,10 @@ src/salary_intel/   Python package
   build_cleaned_v2.py  rebuilds data/cleaned_v2/ (2022-2026) from the raw files
   clean_survey.py, harmonize.py, explore_survey.py, download_data.py
 app/                FastAPI web demo (see app/README.md)
+tests/              pytest suite (fake survey + tiny model, so it runs without the data)
+scripts/            tiny_bundle.py: the fake-data model CI builds the Docker image around
+Dockerfile          web demo image (pinned versions in requirements-serve.txt)
+.github/workflows/  CI: tests + Docker build/smoke test on every push
 notebooks/          modeling, merge and EDA notebooks; cleaning/ = per-year cleaning + EDA
 docs/               schema mapping spreadsheet; figures/ = plots used in this README
 data/               raw downloads and everything rebuilt from them (ignored)
@@ -441,6 +445,11 @@ python -m salary_intel.deploy_model --build    # demo model on all years + 90% r
 python -m salary_intel.serve --check           # the web form reproduces real 2026 answers exactly
 uvicorn app.main:app --reload                  # web demo at http://127.0.0.1:8000 (API docs at /docs)
 pip install -e ".[dev]" && pytest               # 38 tests, ~15 s (real-data tests skip if data/model are missing)
+
+# the web demo as a Docker container (image ~820 MB; first build ~8 min, then cached)
+cp results/deploy/model.joblib model/          # the model isn't in git; Docker copies it from model/
+docker build -t salary-intel .
+docker run -p 7860:7860 salary-intel           # http://localhost:7860
 
 python -m salary_intel.evaluate --search --run A   # elastic-net search on validation -> results/enet_params_A.json
                                                    #   (full training set: ~40 min Run A, ~1h45 Run B; resumable)

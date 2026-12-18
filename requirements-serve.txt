@@ -1,0 +1,15 @@
+# What the web server needs, pinned to the versions the model bundle was built with.
+# The bundle pickles the data-preparation steps (pandas / scikit-learn objects), so other
+# versions might load them differently. Update together with a rebuilt bundle.
+# Training-only libraries (catboost, shap, matplotlib, jupyter) are left out on purpose.
+pandas==3.0.3
+numpy==2.4.6
+scikit-learn==1.9.0
+scipy==1.18.0
+joblib==1.5.3
+lightgbm==4.7.0
+fastapi==0.168.0
+starlette==1.10.0
+pydantic==2.13.4
+uvicorn==0.40.0
+jinja2==3.1.6

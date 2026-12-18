@@ -1,0 +1,61 @@
+# Runs on GitHub's machines for every push and pull request.
+# They have no survey data or model file (not in git), so:
+#   tests   runs pytest; the real-data tests skip themselves
+#   docker  builds the image around a tiny fake-data model and checks that it serves
+name: CI
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  tests:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+      - name: Install
+        run: |
+          pip install -r requirements-serve.txt
+          pip install -e ".[dev]"
+      - name: Test
+        run: pytest -q -rs
+
+  docker:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.14"
+          cache: pip
+      - name: Build the tiny fake-data model
+        run: |
+          pip install -r requirements-serve.txt
+          pip install -e ".[dev]"            # build code imports training modules + tests/conftest
+          python scripts/tiny_bundle.py model
+      - name: Build the image
+        run: docker build -t salary-intel .
+      - name: Start it and wait for /health
+        run: |
+          docker run -d --name app -p 7860:7860 salary-intel
+          for i in $(seq 1 30); do
+            curl -sf localhost:7860/health && exit 0
+            sleep 2
+          done
+          docker logs app
+          exit 1
+      - name: Smoke test /predict
+        run: |
+          curl -sf -X POST localhost:7860/predict -H 'Content-Type: application/json' \
+            -d '{"Country_grouped": "Germany", "Age": 30, "YearsCode": 8, "WorkExp": 5}' \
+            | tee out.json
+          python -c "import json; d = json.load(open('out.json')); assert d['low'] <= d['salary'] <= d['high'], d"
+          curl -s -o /dev/null -w '%{http_code}' -X POST localhost:7860/predict \
+            -H 'Content-Type: application/json' -d '{"Age": 200}' | grep -q 422
+      - name: Logs on failure
+        if: failure()
+        run: docker logs app || true

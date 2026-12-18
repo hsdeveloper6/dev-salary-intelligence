@@ -1,0 +1,10 @@
+# Allowlist: ignore everything, then let in only what the image needs.
+# (Keeps the 386k-row dataset, results/, notebooks and archive out of the image.)
+*
+!requirements-serve.txt
+!pyproject.toml
+!src/
+!app/
+!model/model.joblib
+**/__pycache__
+**/*.egg-info

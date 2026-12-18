@@ -114,8 +114,10 @@ on my resume and talk about in interviews.
 6. Deploy: FastAPI + Docker, host publicly; add MLflow, tests, GitHub Actions.
    [in progress: part 1 tuning, part 2 bundle (deploy_model.py), part 3 FastAPI server
    done; part 4 tests done (`pytest`, 38 tests: a fake survey + tiny bundle so they run
-   without the data; real-data tests skip when it's missing). Next: 5 Docker + GitHub
-   Actions, 6 Hugging Face Spaces; MLflow later.]
+   without the data; real-data tests skip when it's missing); part 5 Docker (Dockerfile,
+   versions pinned in requirements-serve.txt, model copied to model/) + GitHub Actions
+   (.github/workflows/ci.yml: pytest, and a Docker build around a tiny fake-data model).
+   Next: 6 Hugging Face Spaces; MLflow later.]
 
 ## Traps for tree models
 - Trees can't extrapolate `survey_year`: they treat 2026 like 2024 (no wage
